@@ -169,6 +169,16 @@
   .kpi.lead .delta.up{color:#8FD1AE;} .kpi.lead .delta.down{color:#F0A39B;}
   @media(max-width:1180px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));}}
 
+  .count-group{display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;}
+  .count-card .count-group:first-of-type{margin-top:12px;}
+  .count-group-name{min-width:230px;font-weight:600;font-size:13.5px;}
+  .count-group-name span{display:block;font-weight:400;font-size:12px;color:var(--text-dim);margin-top:2px;}
+  .count-group-cats{display:flex;gap:8px;flex-wrap:wrap;}
+  .count-group-cats .btn .pill{margin-left:6px;}
+  .count-chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--gold-bg);color:var(--brass-dark);font-weight:600;}
+  .count-none{margin-top:12px;padding:12px 14px;background:var(--row-alt);border-radius:8px;color:var(--text-dim);font-size:13px;}
+  .count-next .count-group{padding:8px 0;}
+
   /* ---------- Sync bar ---------- */
   #syncBar{position:fixed;top:0;left:0;right:0;z-index:1002;background:var(--red);color:#fff;padding:7px 16px;font-size:12.5px;font-weight:600;text-align:center;line-height:1.5;}
   #syncBar .btn.small{padding:3px 10px;font-size:12px;background:#fff;color:var(--red);border-color:#fff;margin-left:8px;}
@@ -210,6 +220,7 @@
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
   .kpi-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px;}
   .kpi-row .kpi:first-child{grid-column:1/-1;}
+  .count-group-name{min-width:0;width:100%;}
   .kpi{padding:12px 13px;}
   .kpi .val{font-size:21px;}
   .card{padding:14px 14px;border-radius:12px;}
@@ -1872,6 +1883,38 @@ function dashDelta(cur, prev){
   const up = pct>=0;
   return `<span class="delta ${up?"up":"down"}">${up?"▲":"▼"} ${fmtPct(Math.abs(pct))}</span>`;
 }
+/* "Count This Month" -- which categories are due now (by today's date, not the month picked above),
+   grouped the way they're counted, plus what's coming next month. */
+function countThisMonthCardHtml(){
+  const rows = categoryScheduleRows();
+  const now = new Date();
+  const thisM = localDay(now).slice(0,7);
+  const nextM = localDay(new Date(now.getFullYear(), now.getMonth()+1, 1)).slice(0,7);
+  const byCat = {}; rows.forEach(r=>byCat[r.cat]=r);
+  const groups = COUNT_PLAN.map(g=>({name:g.name, months:g.months, note:g.note, rows:g.cats.map(c=>byCat[c]).filter(Boolean)}));
+  const listed = new Set(COUNT_PLAN.flatMap(g=>g.cats));
+  const others = rows.filter(r=>!listed.has(r.cat));
+  if(others.length) groups.push({name:"Other", months:"Every 3 months", note:"", rows:others});
+  // categories with no plan and no saved count yet (MISC today) stay off the card until they get a schedule
+  const isNow = r => r.status==="due" || r.status==="overdue";
+  const isNext = r => r.status!=="off" && !isNow(r) && r.due && r.due.slice(0,7)===nextM;
+  const pill = r => r.status==="overdue" ? `<span class="pill bad">Overdue</span>` : r.status==="never" ? `<span class="pill warn">Not counted yet</span>` : `<span class="pill warn">Due</span>`;
+  const nowGroups = groups.map(g=>({...g, rows:g.rows.filter(isNow)})).filter(g=>g.rows.length);
+  const nextGroups = groups.map(g=>({...g, rows:g.rows.filter(isNext)})).filter(g=>g.rows.length);
+  const thisName = now.toLocaleDateString(undefined,{month:"long"});
+  const nextName = new Date(now.getFullYear(), now.getMonth()+1, 1).toLocaleDateString(undefined,{month:"long"});
+  const catBtn = r => `<button class="btn small" data-countcat="${r.cat}">${r.cat} ${pill(r)}</button>`;
+  const groupBlock = (g, withPills) => `<div class="count-group"><div class="count-group-name">${g.name}<span>${g.note || g.months}</span></div>
+      <div class="count-group-cats">${withPills ? g.rows.map(catBtn).join("") : g.rows.map(r=>`<span class="count-chip">${r.cat}</span>`).join("")}</div></div>`;
+  return `<div class="card count-card">
+    <div class="flex" style="justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+      <div><h2>Count This Month — ${thisName}</h2><div class="sub">Tap a category to open it in Inventory Count. Full steps: Station Operations → Inventory Protocol.</div></div>
+      ${nowGroups.length ? `<button class="btn" id="dashPrintCountSheets">Print count sheets</button>` : ``}
+    </div>
+    ${nowGroups.length ? nowGroups.map(g=>groupBlock(g,true)).join("") : `<div class="count-none">Nothing to count in ${thisName}.</div>`}
+    ${nextGroups.length ? `<div class="count-next"><div class="kpi-section" style="margin-top:14px;">Coming up · ${nextName}</div>${nextGroups.map(g=>groupBlock(g,false)).join("")}</div>` : ``}
+  </div>`;
+}
 function renderDashboard(main){
   const years = Object.keys(DATA.overlooks).sort();
   const now = new Date();
@@ -1962,6 +2005,8 @@ function renderDashboard(main){
       <div class="kpi clickable" data-stock="OUT" role="button" tabindex="0"><span class="go">→</span><div class="lbl">Out of Stock</div><div class="val" style="color:var(--red)">${outStock}</div><div class="sub">Reorder now · view list</div></div>
     </div>
 
+    ${countThisMonthCardHtml()}
+
     <div class="card">
       <h2>${curYear} Monthly Trend</h2>
       <div class="sub">Combined sales vs. net profit · ${curMonth} highlighted</div>
@@ -2039,6 +2084,11 @@ function renderDashboard(main){
   const activeM = mp.querySelector('.active');
   if(activeM && mp.scrollWidth > mp.clientWidth) mp.scrollLeft = activeM.offsetLeft - mp.offsetLeft - (mp.clientWidth - activeM.offsetWidth)/2;
   if(yp.scrollWidth > yp.clientWidth){ const ay = yp.querySelector('.active'); if(ay) yp.scrollLeft = ay.offsetLeft - yp.offsetLeft - (yp.clientWidth - ay.offsetWidth)/2; }
+  main.querySelectorAll('[data-countcat]').forEach(el=>{
+    el.onclick = ()=>{ icPreselectCat = el.dataset.countcat; currentRoute = "inventory"; invSubTab = "count"; render(); window.scrollTo(0,0); };
+  });
+  const csb = document.getElementById('dashPrintCountSheets');
+  if(csb) csb.onclick = ()=>{ countSheetWhich = "DUE"; currentRoute = "inventory"; invSubTab = "countSheet"; render(); window.scrollTo(0,0); };
   main.querySelectorAll('[data-stock]').forEach(el=>{
     const go = ()=>{
       invState.statusFilter = el.dataset.stock; invState.category = "ALL"; invState.vendor = "ALL"; invState.search = ""; invState.targetFilter = "ALL";
@@ -3070,6 +3120,7 @@ function vendorFilterOptionsHtml(selected){
 }
 function vendorFilterMatch(p, f){ return f==="ALL" || (f==="__NONE__" ? !p.vendor : p.vendor===f); }
 let invSubTab = "summary";
+let icPreselectCat = null; // set by the Dashboard's "Count This Month" card
 const INV_TABS = [
   {id:"summary", label:"Inventory Summary"},
   {id:"received", label:"Received Log"},
@@ -6593,7 +6644,8 @@ function renderInventoryCount(el){
       </table></div>
     </div>
   `;
-  let icSearch="", icCat="ALL";
+  let icSearch="", icCat = icPreselectCat || "ALL"; icPreselectCat = null;
+  { const sel = document.getElementById('icCat'); if(sel && [...sel.options].some(o=>o.value===icCat)) sel.value = icCat; else icCat = "ALL"; }
   document.getElementById('icSearch').oninput = e=>{ icSearch=e.target.value.toLowerCase(); draw(); };
   document.getElementById('icCat').onchange = e=>{ icCat=e.target.value; drawCatCountBar(); draw(); };
   function drawCatCountBar(){
@@ -6753,8 +6805,20 @@ function renderInventoryCount(el){
    Invoices dated ON a count date belong to the window ending on that date (assumes you count after the
    day's deliveries are on the shelf). Values use invoice cost, the same basis as the other office reports.
    DATA.countSchedule holds how often each category should be counted, in months. */
-const DEFAULT_COUNT_EVERY = {CIGARETTES:1, TOBACCO:1};
+/* The store's count plan (starting January 2027). Categories in the same group are counted together.
+   "start" is the month of the first count; after that each category is due "every" months after its
+   last saved count. Anything not listed here is counted every 3 months. */
+const COUNT_PLAN = [
+  {name:"Cigarettes & Tobacco", cats:["CIGARETTES","TOBACCO"], every:1, start:"2027-01", months:"Every month", note:"Second person verifies"},
+  {name:"Soda & Fountain", cats:["SODA","FOUNTAIN"], every:3, start:"2027-01", months:"Jan \u00b7 Apr \u00b7 Jul \u00b7 Oct", note:"Different week from Grocery & Candy"},
+  {name:"Grocery & Candy", cats:["GROCERY","CANDY"], every:3, start:"2027-01", months:"Jan \u00b7 Apr \u00b7 Jul \u00b7 Oct", note:"Different week from Soda & Fountain"},
+  {name:"Beer, Liquor, Health & Beauty, Auto", cats:["BEER","LIQUOR","HEALTH & BEAUTY","AUTO"], every:3, start:"2027-02", months:"Feb \u00b7 May \u00b7 Aug \u00b7 Nov", note:"Second person verifies liquor"},
+];
+const DEFAULT_COUNT_EVERY = {}; const DEFAULT_COUNT_START = {};
+COUNT_PLAN.forEach(g=>g.cats.forEach(c=>{ DEFAULT_COUNT_EVERY[c] = g.every; DEFAULT_COUNT_START[c] = g.start; }));
 const DEFAULT_COUNT_EVERY_OTHER = 3;
+function countPlanGroup(cat){ return COUNT_PLAN.find(g=>g.cats.includes(cat)) || null; }
+function monthLabel(ym){ const [y,m] = ym.split("-").map(Number); return new Date(y, m-1, 1).toLocaleDateString(undefined,{month:"long", year:"numeric"}); }
 const COUNT_EVERY_OPTIONS = [[1,"Month"],[2,"2 months"],[3,"3 months"],[6,"6 months"],[12,"Year"],[0,"Not scheduled"]];
 function countEveryOptionsHtml(sel){ return COUNT_EVERY_OPTIONS.map(([v,l])=>`<option value="${v}" ${sel===v?"selected":""}>${l}</option>`).join(""); }
 function setCountEvery(cat, months){ if(!isObjPlain(DATA.countSchedule)) DATA.countSchedule = {}; DATA.countSchedule[cat] = parseInt(months)||0; persist(); }
@@ -6872,12 +6936,17 @@ function categoryScheduleRows(){
     const counts = categoryCountsFor(cat);
     const last = counts[counts.length-1], prev = counts[counts.length-2];
     const every = countEvery(cat);
-    const due = last && every ? addMonthsStr(last.date, every) : "";
+    const start = DEFAULT_COUNT_START[cat] || "";
+    // Due by month: a category is "due" for the whole month its next count falls in, and only
+    // "overdue" once that month has passed without a count.
+    const due = last && every ? addMonthsStr(last.date, every) : (!last && every && start ? start + "-01" : "");
+    const thisM = today.slice(0,7);
     let status = "ok";
     if(!every) status = "off";
-    else if(!last) status = "never";
-    else if(due < today) status = "overdue";
-    else if(due.slice(0,7)===today.slice(0,7)) status = "due";
+    else if(!last && !start) status = "never";
+    else if(due.slice(0,7) < thisM) status = "overdue";
+    else if(due.slice(0,7) === thisM) status = "due";
+    else if(!last) status = "upcoming";
     return {cat, counts, last, prev, every, due, status};
   });
 }
@@ -6885,7 +6954,7 @@ function renderCategoryCounts(el){
   const st = categoryCountsState;
   const sched = categoryScheduleRows();
   const pill = s=> s==="overdue" ? '<span class="pill bad">Overdue</span>' : s==="due" ? '<span class="pill warn">Due this month</span>'
-    : s==="never" ? '<span class="pill warn">Not counted yet</span>' : s==="off" ? '<span style="color:var(--text-dim);">Not scheduled</span>' : '<span class="pill ok">OK</span>';
+    : s==="never" ? '<span class="pill warn">Not counted yet</span>' : s==="upcoming" ? '<span style="color:var(--text-dim);">First count scheduled</span>' : s==="off" ? '<span style="color:var(--text-dim);">Not scheduled</span>' : '<span class="pill ok">OK</span>';
   if(!st.category || !sched.some(r=>r.cat===st.category)){
     const withTwo = sched.find(r=>r.counts.length>=2) || sched.find(r=>r.counts.length) || sched[0];
     st.category = withTwo ? withTwo.cat : "";
@@ -8798,25 +8867,46 @@ const AS400_CONTENT_HTML = `
 </div>
 `;
 const INVPROTOCOL_CONTENT_HTML = `
-<div class="status-banner bad" style="display:inline-block;">📦 Do the steps <b>in order</b> &mdash; especially Phase 4. Doing them out of order can wipe out a count.</div>
+<div class="status-banner bad" style="display:inline-block;">📦 Starting January 2027 we count <b>a few categories at a time</b>, not the whole store. Never use the &ldquo;all shown&rdquo; buttons with <b>All Categories</b> selected, and never use <b>Invoice Log &rarr; Reconcile a Count Period</b>.</div>
 <div class="card">
-  <h2>Inventory Protocol &mdash; Physical Count <span class="pill ok">Final</span></h2>
-  <div class="sub">How to prepare for, conduct, enter, and close out a physical inventory count &mdash; 4 phases, start to finish.</div>
+  <h2>Inventory Protocol &mdash; Rotating Category Counts <span class="pill ok">Final</span></h2>
+  <div class="sub">Each category is counted on its own schedule. This is how to plan, count, enter and save a category count &mdash; 5 parts, start to finish.</div>
 
   <div class="jumplist">
+    <a href="#ipp0">Count Schedule</a>
     <a href="#ipp1">1. Before the Count</a>
     <a href="#ipp2">2. Conducting the Count</a>
-    <a href="#ipp3">3. Entering Counts into the Site</a>
-    <a href="#ipp4">4. Closing Out the Period</a>
+    <a href="#ipp3">3. Entering Counts</a>
+    <a href="#ipp4">4. Saving the Count</a>
+  </div>
+
+  <div class="phase" id="ipp0">
+    <div class="phase-head"><span class="phase-num">&#9783;</span><span class="phase-title">Count Schedule</span></div>
+    <div class="tablewrap" style="margin:6px 0 10px;"><table>
+      <thead><tr><th>Group</th><th>Categories</th><th>How often</th><th>Months</th><th>First count</th><th>Notes</th></tr></thead>
+      <tbody>
+        ${COUNT_PLAN.map(g=>`<tr><td><b>${g.name}</b></td><td>${g.cats.join(", ")}</td><td>${g.every===1?"Monthly":`Every ${g.every} months`}</td><td>${g.months}</td><td>${monthLabel(g.start)}</td><td>${g.note}</td></tr>`).join("")}
+        <tr><td><b>Misc</b></td><td>MISC</td><td>Every 3 months</td><td>3 months after its last count</td><td>&mdash;</td><td>Not on the plan yet</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li><b>Categories in the same group are counted together</b> on the same day.</li>
+      <li><b>In January, April, July and October, Soda &amp; Fountain and Grocery &amp; Candy are counted in different weeks.</b> Pick both weeks at the start of the month.</li>
+      <li><b>Count each group at about the same point in its month every time</b> (for example, the last week of the month), so every period is about the same length.</li>
+      <li><b>What&rsquo;s due right now</b> is on the <b>Dashboard &rarr; Count This Month</b> card, and in <b>Inventory &rarr; Counts &rarr; Inventory Count</b> with Category set to All Categories.</li>
+      <li>The site tracks the schedule through each category&rsquo;s <b>Count every</b> setting in Inventory Count. Leave it matching this table unless the plan changes.</li>
+    </ul>
   </div>
 
   <div class="phase" id="ipp1">
     <div class="phase-head"><span class="phase-num">1</span><span class="phase-title">Before the Count</span></div>
     <ol>
-      <li><b>Pick a quiet time</b> &mdash; early morning or after close. No deliveries should be put away while counting.</li>
-      <li><b>Enter every invoice received up to count day</b> in <b>Inventory &rarr; Invoices &rarr; Invoice Entry</b>. &ldquo;Received&rdquo; is pulled from unreconciled invoices, so a missing invoice makes Units Sold wrong.</li>
-      <li><b>Download a backup</b> in <b>Backup &amp; Restore &rarr; Download Backup</b>. Data lives in the browser, so always back up before big changes.</li>
-      <li><b>Print the count sheets</b> in <b>Inventory &rarr; Counts &rarr; Count Sheet (Print) &rarr; Print This View</b>. Each category prints on its own page(s) &mdash; staple each category together.</li>
+      <li><b>Check what&rsquo;s due</b> on the Dashboard&rsquo;s <b>Count This Month</b> card.</li>
+      <li><b>Pick a quiet time</b> &mdash; early morning or after close.</li>
+      <li><b>Enter every invoice received up to count day</b> in <b>Inventory &rarr; Invoices &rarr; Invoice Entry</b>, especially for the categories you&rsquo;re counting. A missing invoice makes Units Sold and shrink wrong.</li>
+      <li><b>Put away any delivery that arrives on count day before you count.</b> The site counts invoices dated on the count day as part of that count.</li>
+      <li><b>Download a backup</b> in <b>Backup &amp; Restore &rarr; Download Backup</b>.</li>
+      <li><b>Print only the sheets you need</b> &mdash; <b>Inventory &rarr; Counts &rarr; Count Sheet (Print)</b>, choose <b>Due this month</b> (or one category), then <b>Print This View</b>. Staple each category together.</li>
     </ol>
   </div>
 
@@ -8824,11 +8914,12 @@ const INVPROTOCOL_CONTENT_HTML = `
     <div class="phase-head"><span class="phase-num">2</span><span class="phase-title">Conducting the Count</span></div>
     <ol>
       <li><b>Assign categories</b> &mdash; one person per category. Each counter writes their name and the date on the sheet header.</li>
+      <li><b>Finish a category in one session.</b> Don&rsquo;t count half of a category one day and the rest another day.</li>
       <li><b>Count in the unit shown on the sheet.</b> If it says <b>12pk</b>, count 12-packs, not cans. Note loose singles from broken packs in the margin.</li>
       <li><b>Count everywhere</b> &mdash; shelf, cooler, backroom, and overstock. Work in a fixed pattern (left&rarr;right, top&rarr;bottom) so nothing is counted twice.</li>
       <li><b>Write 0 for items you don&rsquo;t have.</b> Never leave a line blank &mdash; blank means &ldquo;not counted,&rdquo; not zero.</li>
       <li><b>New items</b> go on the blank pages at the back (name, unit, count).</li>
-      <li><b>High-value items get a second count</b> &mdash; cigarettes, tobacco, and liquor should be recounted by a second person who initials &ldquo;Verified by.&rdquo;</li>
+      <li><b>High-value items get a second count</b> &mdash; cigarettes, tobacco, and liquor are recounted by a second person who initials &ldquo;Verified by.&rdquo;</li>
     </ol>
     <div class="warn-box">⚠️ Cigarettes, tobacco, and liquor are where most shrink shows up &mdash; never skip the second count.</div>
   </div>
@@ -8836,9 +8927,10 @@ const INVPROTOCOL_CONTENT_HTML = `
   <div class="phase" id="ipp3">
     <div class="phase-head"><span class="phase-num">3</span><span class="phase-title">Entering Counts into the Site</span></div>
     <ol>
-      <li><b>Add any new products first</b> (from the blank pages) in <b>Inventory &rarr; Overview &rarr; Product List</b> so they have a row to enter into.</li>
-      <li>Go to <b>Inventory &rarr; Counts &rarr; Inventory Count</b>. Set Category to <b>All Categories</b>, leave search empty, and click <b>Clear Closing (all shown)</b> so no old numbers carry over. <i>Only do this if last period was rolled (Phase 4, step 2).</i></li>
-      <li><b>Enter one category at a time</b> &mdash; pick it from the Category dropdown, click the first <b>Closing</b> box, type the count, and press <b>Enter</b> to jump to the next product. The order matches the printed sheet.</li>
+      <li><b>Add any new products first</b> (from the blank pages) in <b>Inventory &rarr; Overview &rarr; Product List</b>.</li>
+      <li>Go to <b>Inventory &rarr; Counts &rarr; Inventory Count</b> and <b>pick the one category you counted</b> from the Category dropdown (or tap it on the Dashboard card). <b>Never enter counts with All Categories selected.</b></li>
+      <li>With <b>only that category showing</b> and the search box empty, click <b>Clear Closing (all shown)</b> so no old numbers carry over.</li>
+      <li><b>Enter the counts</b> &mdash; click the first Closing box, type the count, and press Enter to jump to the next product. The order matches the printed sheet.</li>
       <li><b>Sanity-check Units Sold</b> as you go (Units Sold = Opening + Received &minus; Closing):
         <ul>
           <li><b>Negative</b> &rarr; usually a missing invoice or a miscount. Recheck the shelf or the invoice.</li>
@@ -8850,17 +8942,20 @@ const INVPROTOCOL_CONTENT_HTML = `
   </div>
 
   <div class="phase" id="ipp4">
-    <div class="phase-head"><span class="phase-num">4</span><span class="phase-title">Closing Out the Period</span></div>
+    <div class="phase-head"><span class="phase-num">4</span><span class="phase-title">Saving the Count</span></div>
     <ol>
-      <li><b>Save a snapshot</b> &mdash; <b>Inventory &rarr; Reports &rarr; Monthly Reports &rarr; Generate Report</b> for this month. This freezes counts, values, and sales for your records.</li>
-      <li><b>Roll the count forward</b> &mdash; back in <b>Inventory Count</b>, set Category to <b>All Categories</b>, then click <b>Roll Closing &rarr; Opening (all shown)</b>. This count becomes next period&rsquo;s starting point.</li>
-      <li><b>Reconcile invoices</b> &mdash; <b>Inventory &rarr; Invoices &rarr; Invoice Log &rarr; Reconcile a Count Period</b>. Pick the count date and click <b>Mark Reconciled Through This Date</b> so those deliveries don&rsquo;t count again next time. If a delivery arrived <i>after</i> the count on the same day, reconcile through the day before and handle that invoice separately.</li>
-      <li><b>Download another backup</b> now that the count is final.</li>
+      <li>Still in Inventory Count with the category selected, set <b>Count date</b> to <b>the day you counted</b> (not the day you&rsquo;re typing it in).</li>
+      <li>Click <b>Save [Category] Count</b>.</li>
+      <li>When it asks <b>&ldquo;Start the next period now?&rdquo;</b>, click <b>OK</b>. This rolls Closing &rarr; Opening and marks that category&rsquo;s invoices reconciled through the count date <b>for that category only</b>. Every other category is left alone.</li>
+      <li><b>Repeat steps 1&ndash;3 of Part 3 and this part for each category</b> in the group (for example, Soda, then Fountain).</li>
+      <li><b>Review the results</b> in <b>Inventory &rarr; Reports &rarr; Monthly Reports &rarr; Category Counts</b>. Pick the category to see what sold and what&rsquo;s missing since its last count.</li>
+      <li><b>Download another backup</b> now that the count is saved.</li>
     </ol>
-    <div class="warn-box">⚠️ The <b>Clear</b> and <b>Roll</b> buttons only affect the products currently shown. Always confirm Category is <b>All Categories</b> and the search box is empty first &mdash; otherwise you&rsquo;ll only roll one category.</div>
+    <div class="warn-box">⚠️ <b>Don&rsquo;t</b> use <b>Roll Closing &rarr; Opening</b> or <b>Clear Closing</b> with All Categories selected, and <b>don&rsquo;t</b> use <b>Invoice Log &rarr; Reconcile a Count Period</b>. Those act on every category at once and would reset or throw off the ones you didn&rsquo;t count. The whole-store Monthly Report snapshot is no longer reliable either &mdash; use <b>Category Counts</b>.</div>
   </div>
 </div>
 `;
+
 function renderStationOperations(main){
   main.innerHTML = `
     <div class="topbar">
