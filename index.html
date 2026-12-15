@@ -6812,7 +6812,7 @@ const COUNT_PLAN = [
   {name:"Cigarettes & Tobacco", cats:["CIGARETTES","TOBACCO"], every:1, start:"2027-01", months:"Every month", note:"Second person verifies"},
   {name:"Soda & Fountain", cats:["SODA","FOUNTAIN"], every:3, start:"2027-01", months:"Jan \u00b7 Apr \u00b7 Jul \u00b7 Oct", note:"Different week from Grocery & Candy"},
   {name:"Grocery & Candy", cats:["GROCERY","CANDY"], every:3, start:"2027-01", months:"Jan \u00b7 Apr \u00b7 Jul \u00b7 Oct", note:"Different week from Soda & Fountain"},
-  {name:"Beer, Liquor, Health & Beauty, Auto", cats:["BEER","LIQUOR","HEALTH & BEAUTY","AUTO"], every:3, start:"2027-02", months:"Feb \u00b7 May \u00b7 Aug \u00b7 Nov", note:"Second person verifies liquor"},
+  {name:"Beer, Liquor, Health & Beauty, Auto, Misc", cats:["BEER","LIQUOR","HEALTH & BEAUTY","AUTO","MISC"], every:3, start:"2027-02", months:"Feb \u00b7 May \u00b7 Aug \u00b7 Nov", note:"Second person verifies liquor"},
 ];
 const DEFAULT_COUNT_EVERY = {}; const DEFAULT_COUNT_START = {};
 COUNT_PLAN.forEach(g=>g.cats.forEach(c=>{ DEFAULT_COUNT_EVERY[c] = g.every; DEFAULT_COUNT_START[c] = g.start; }));
@@ -8886,7 +8886,6 @@ const INVPROTOCOL_CONTENT_HTML = `
       <thead><tr><th>Group</th><th>Categories</th><th>How often</th><th>Months</th><th>First count</th><th>Notes</th></tr></thead>
       <tbody>
         ${COUNT_PLAN.map(g=>`<tr><td><b>${g.name}</b></td><td>${g.cats.join(", ")}</td><td>${g.every===1?"Monthly":`Every ${g.every} months`}</td><td>${g.months}</td><td>${monthLabel(g.start)}</td><td>${g.note}</td></tr>`).join("")}
-        <tr><td><b>Misc</b></td><td>MISC</td><td>Every 3 months</td><td>3 months after its last count</td><td>&mdash;</td><td>Not on the plan yet</td></tr>
       </tbody>
     </table></div>
     <ul>
