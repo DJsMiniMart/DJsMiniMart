@@ -5746,6 +5746,69 @@ function allocateShipper(total, rows){
     return {share, unitCost: r.qty>0 ? share/r.qty : 0};
   });
 }
+/* Retail Price popup (Invoice Entry). Changes the product's selling price everywhere it's used --
+   Product List, Inventory Count values, margins, reports -- and records the change in the price log,
+   the same way Bulk Price Update does. */
+function openRetailPriceModal(p, typedCost){
+  const backdrop = document.createElement('div');
+  backdrop.className = "modal-backdrop";
+  const close = ()=>backdrop.remove();
+  const esc = v=>String(v??"").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const fileCost = num(p.cost), oldR = num(p.retail);
+  const useTyped = typedCost>0 && Math.abs(typedCost-fileCost)>=0.005;
+  const cost = useTyped ? typedCost : fileCost;
+  const margin = r => r>0 ? (r-cost)/r : null;
+  const fmtM = m => m===null ? "\u2014" : fmtPct(m);
+  let sug = null; try { sug = smartSuggestedRetail(p, cost); } catch(e){}
+  const showSug = sug!=null && sug>0 && Math.abs(sug-oldR)>=0.005;
+  backdrop.innerHTML = `
+    <div class="modal-card" style="max-width:440px;">
+      <h2>Retail Price</h2>
+      <div class="sub" style="margin-bottom:14px;"><b>${esc(p.name)}</b>${p.unit?` \u00b7 ${esc(p.unit)}`:""} \u00b7 ${esc(p.category)}</div>
+      <table style="margin-bottom:14px;"><tbody>
+        <tr><td>${useTyped ? "Cost on this invoice" : "Unit cost"}</td><td style="text-align:right;font-weight:600;">${fmtUSD(cost)}</td></tr>
+        ${useTyped ? `<tr><td style="color:var(--text-dim);">Cost on file now</td><td style="text-align:right;color:var(--text-dim);">${fmtUSD(fileCost)}</td></tr>` : ""}
+        <tr><td>Current retail</td><td style="text-align:right;font-weight:600;">${fmtUSD(oldR)} <span style="color:var(--text-dim);font-weight:400;">\u00b7 ${fmtM(margin(oldR))} margin</span></td></tr>
+        ${showSug ? `<tr><td>Suggested retail</td><td style="text-align:right;"><button class="btn small" id="rpUseSug">Use ${fmtUSD(sug)}</button></td></tr>` : ""}
+      </tbody></table>
+      <label>New retail price</label>
+      <div class="dollar-wrap"><input id="rpNew" type="number" step="0.01" min="0" value="${oldR ? oldR.toFixed(2) : ""}"></div>
+      <div id="rpPreview" style="font-size:13px;margin:10px 0 4px;min-height:20px;"></div>
+      <div class="modal-actions">
+        <button class="btn small" id="rpCancel">Cancel</button>
+        <button class="btn small primary" id="rpSave">Save Retail Price</button>
+      </div>
+    </div>`;
+  document.body.appendChild(backdrop);
+  const inp = backdrop.querySelector('#rpNew');
+  const preview = ()=>{
+    const nr = parseFloat(inp.value);
+    const out = backdrop.querySelector('#rpPreview');
+    if(isNaN(nr) || nr<=0){ out.innerHTML = `<span style="color:var(--text-dim);">Type the new price</span>`; return; }
+    const diff = nr - oldR, m = margin(nr);
+    const diffTxt = Math.abs(diff)<0.005 ? "No change" : `${diff>0?"+":"\u2212"}${fmtUSD(Math.abs(diff))}${oldR>0?` (${diff>0?"+":"\u2212"}${fmtPct(Math.abs(diff)/oldR)})`:""}`;
+    out.innerHTML = `${diffTxt} \u00b7 new margin <b style="color:${m!==null && m<0 ? 'var(--red)' : 'inherit'}">${fmtM(m)}</b>${m!==null && m<0 ? " \u2014 below cost" : ""}`;
+  };
+  inp.oninput = preview; preview();
+  inp.focus(); inp.select();
+  const sb = backdrop.querySelector('#rpUseSug'); if(sb) sb.onclick = ()=>{ inp.value = sug.toFixed(2); preview(); inp.focus(); };
+  backdrop.querySelector('#rpCancel').onclick = close;
+  backdrop.onclick = e=>{ if(e.target===backdrop) close(); };
+  const save = ()=>{
+    const nr = +(parseFloat(inp.value)||0).toFixed(2);
+    if(!(nr>0)){ toast("Enter a retail price above $0", true); return; }
+    if(Math.abs(nr-oldR)<0.005){ close(); toast("Retail price unchanged"); return; }
+    if(nr < cost && !confirm(`${fmtUSD(nr)} is below the cost of ${fmtUSD(cost)}. Save it anyway?`)) return;
+    p.retail = nr; refreshProductValues(p);
+    logPriceChange(p, fileCost, fileCost, oldR, nr, "invoice entry");
+    (DATA.priceAlerts||[]).forEach(a=>{ if(a.status==="open" && a.productUid===p.uid){ a.status = "updated"; a.newRetail = nr; a.resolvedAt = new Date().toISOString(); } });
+    persist();
+    close();
+    toast(`${p.name}${p.unit?" "+p.unit:""}: retail ${fmtUSD(oldR)} \u2192 ${fmtUSD(nr)}`);
+  };
+  backdrop.querySelector('#rpSave').onclick = save;
+  inp.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); } if(e.key==="Escape") close(); };
+}
 function openShipperModal(el){
   const backdrop = document.createElement('div');
   backdrop.className = "modal-backdrop";
@@ -5874,7 +5937,7 @@ function renderInvoiceEntry(el){
         <div><label>Unit Cost</label><div class="dollar-wrap"><input id="ieCost" type="number" step="0.01"></div></div>
         <div><label>Qty Received</label><input id="ieQty" type="number"></div>
         <div><label>One-Time Discount</label><div class="dollar-wrap"><input id="ieDiscount" type="number" step="0.01" placeholder="0.00"></div></div>
-        <div class="btnrow"><button class="btn" id="ieAddLineBtn">+ Add Line</button><button class="btn" id="ieShipperBtn" title="A display/shipper billed at one flat price">\ud83d\udce6 Shipper</button></div>
+        <div class="btnrow"><button class="btn" id="ieAddLineBtn">+ Add Line</button><button class="btn" id="ieRetailBtn" title="Change the selling price of the product typed in above">$ Retail Price</button><button class="btn" id="ieShipperBtn" title="A display/shipper billed at one flat price">\ud83d\udce6 Shipper</button></div>
       </div>
       <datalist id="ieCatList">${catNames.map(c=>`<option value="${c}">`).join("")}</datalist>
       <datalist id="ieProductList">${[...new Set(DATA.inventory.map(p=>p.name))].map(n=>`<option value="${n}">`).join("")}</datalist>
@@ -5989,6 +6052,17 @@ function renderInvoiceEntry(el){
     // Store the line with the Product List's own spelling/category/size so it always matches that product.
     invoiceDraft.lines.push({name:match.name, category:match.category, unit:match.unit||"", cost, qty, discount, total:+(cost*qty-discount).toFixed(2)});
     renderInvoiceEntry(el);
+  };
+  document.getElementById('ieRetailBtn').onclick = ()=>{
+    const name = document.getElementById('ieName').value.trim();
+    const unit = document.getElementById('ieUnit').value.trim();
+    const category = document.getElementById('ieCategory').value.trim();
+    if(!name){ toast("Type or pick a product first, then click Retail Price", true); return; }
+    const sameName = DATA.inventory.filter(x=>normName(x.name)===normName(name));
+    const p = findProduct(name, unit, category) || (sameName.length===1 && !unit ? sameName[0] : null);
+    if(!p){ toast(sameName.length ? `Pick the size (Unit) for ${name} first` : `${name} isn't in the Product List yet`, true); return; }
+    const typedCost = parseFloat(document.getElementById('ieCost').value)||0;
+    openRetailPriceModal(p, typedCost);
   };
   document.getElementById('ieShipperBtn').onclick = ()=>{
     invoiceDraft.distributor = document.getElementById('ieDist').value.trim();
