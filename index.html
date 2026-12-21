@@ -648,6 +648,18 @@ function openPriceAlerts(){ return (DATA.priceAlerts||[]).filter(a=>a.status==="
 
 /* Called for every line when an invoice is submitted, right before the product's cost is updated from
    the invoice. Fills in the vendor if the product doesn't have a confirmed one, and flags a cost change. */
+/* Is this invoice line the newest delivery on file for its product? Only the newest one sets the
+   product's unit cost -- so typing in an old invoice late (or fixing a typo on one) can't roll the
+   cost back to an out-of-date price. Same date: the one entered last wins. */
+function isNewestInvoiceLine(entry){
+  const k = fifoKey(entry), d = (entry.date||"").slice(0,10);
+  const idx = DATA.invoiceEntries.indexOf(entry);
+  return !DATA.invoiceEntries.some((e,i)=>{
+    if(e===entry || e.shipper || !(num(e.cost)>0) || fifoKey(e)!==k) return false;
+    const ed = (e.date||"").slice(0,10);
+    return ed > d || (ed===d && i < idx);   // newer date, or same date but entered later (list is newest-first)
+  });
+}
 function vendorOnInvoiceLine(p, line, distributor, invoice, date, oldCost){
   const v = ensureVendor(distributor);
   if(v && (!p.vendor || p.vendorSource==="guess")){ p.vendor = v.name; p.vendorSource = "invoice"; }
@@ -6025,20 +6037,27 @@ function renderInvoiceEntry(el){
       // Replacing a reopened invoice -- drop its original lines first so edits don't duplicate them.
       DATA.invoiceEntries = DATA.invoiceEntries.filter(e=>e.invoice!==reopenedFrom);
     }
+    let olderLines = 0;
     invoiceDraft.lines.forEach(l=>{
       const p = ensureProduct(l.name, l.category, l.unit, l.cost, 0);
-      DATA.invoiceEntries.unshift({name:p.name, category:p.category, unit:p.unit||"", cost:l.cost, qty:l.qty,
-        discount:num(l.discount), total:num(l.total), distributor, invoice, date, notes:"", reconciled:!!l.reconciled, ...(l.shipper?{shipper:true}:{})});
+      const entry = {name:p.name, category:p.category, unit:p.unit||"", cost:l.cost, qty:l.qty,
+        discount:num(l.discount), total:num(l.total), distributor, invoice, date, notes:"", reconciled:!!l.reconciled, ...(l.shipper?{shipper:true}:{})};
+      DATA.invoiceEntries.unshift(entry);
+      // An invoice older than one already on file for this product is history only: it shows in Price
+      // History but doesn't change the current unit cost or raise a price alert.
+      const newest = l.shipper || isNewestInvoiceLine(entry);
+      if(!newest && l.cost) olderLines++;
       // Vendor tagging + price alert (compares the invoice cost to the cost on file before it's overwritten)
-      if(vendorOnInvoiceLine(p, l, distributor, invoice, date, num(p.cost))) priceAlertCount++;
+      if(vendorOnInvoiceLine(p, l, distributor, invoice, date, newest ? num(p.cost) : num(l.cost))) priceAlertCount++;
       // Shipper lines carry a flat-rate deal cost -- they only set the product's cost if it has none yet.
-      if(l.cost && (!l.shipper || !num(p.cost))) p.cost = l.cost;
+      if(l.cost && newest && (!l.shipper || !num(p.cost))) p.cost = l.cost;
       // Discount is a one-time reduction for this delivery only -- product's normal cost is never touched by it.
     });
     syncInvoiceEntryToSalesMargins(invoice, reopenedFrom);
     persist();
     toast((reopenedFrom ? `Invoice ${invoice} updated \u2014 ${invoiceDraft.lines.length} line items saved \u2014 also synced to Sales & Margins` : `Invoice ${invoice} submitted \u2014 ${invoiceDraft.lines.length} line items logged \u2014 also synced to Sales & Margins`)
-      + (priceAlertCount ? ` \u2014 \u26a0 ${priceAlertCount} cost change${priceAlertCount===1?"":"s"} flagged in Inventory \u2192 Vendors \u2192 Price Alerts` : ""));
+      + (priceAlertCount ? ` \u2014 \u26a0 ${priceAlertCount} cost change${priceAlertCount===1?"":"s"} flagged in Inventory \u2192 Vendors \u2192 Price Alerts` : "")
+      + (olderLines ? ` \u2014 ${olderLines} line${olderLines===1?" is":"s are"} older than a delivery already on file, so ${olderLines===1?"it":"they"} didn't change the current unit cost` : ""));
     drawVendorTabs();
     invoiceDraft = {distributor:"", invoice:"", date:"", lines:[]};
     renderInvoiceEntry(el);
@@ -6383,6 +6402,18 @@ function renderInvoiceLog(el){
       } else {
         line[field] = field==="discount" ? Math.abs(parseFloat(inp.value)||0) : (parseFloat(inp.value)||0);
         if(field==="cost" || field==="qty" || field==="discount") line.total = +(num(line.cost)*num(line.qty)-num(line.discount)).toFixed(2);
+        // A corrected cost on the newest delivery for a product becomes that product's unit cost too
+        // (and gets a price alert if it moved), same as when the invoice was first submitted.
+        if(field==="cost" && !line.shipper && num(line.cost)>0){
+          const p = findProduct(line.name, line.unit, line.category);
+          if(p && isNewestInvoiceLine(line) && Math.abs(num(p.cost)-num(line.cost))>=0.005){
+            const oldCost = num(p.cost);
+            DATA.priceAlerts = (DATA.priceAlerts||[]).filter(a=>!(a.status==="open" && a.productUid===p.uid && a.invoice===line.invoice));
+            vendorOnInvoiceLine(p, line, line.distributor, line.invoice, line.date, oldCost);
+            p.cost = num(line.cost); refreshProductValues(p);
+            toast(`${p.name}${p.unit?" "+p.unit:""}: unit cost updated ${fmtUSD(oldCost)} \u2192 ${fmtUSD(p.cost)}`);
+          }
+        }
       }
       syncInvoiceEntryToSalesMargins(line.invoice);
       persist(); renderInvoiceLog(el);
