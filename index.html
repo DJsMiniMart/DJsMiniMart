@@ -216,6 +216,10 @@
   .scan-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
   @media(min-width:900px){ .scan-overlay{background:rgba(26,28,32,.5);padding:30px;} .scan-overlay > *{max-width:640px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box;} .scan-top{border-radius:12px 12px 0 0;} .scan-panel{background:var(--bg);border-radius:0 0 12px 12px;flex:0 1 auto;} }
 
+  .pl-linkbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+  .pl-linkbar span{font-size:12.5px;color:var(--text-dim);}
+  @media(max-width:768px){ .pl-linkbar .btn{width:100%;padding:14px;font-size:16px;} }
+
   /* ---------- Sync bar ---------- */
   #syncBar{position:fixed;top:0;left:0;right:0;z-index:1002;background:var(--red);color:#fff;padding:7px 16px;font-size:12.5px;font-weight:600;text-align:center;line-height:1.5;}
   #syncBar .btn.small{padding:3px 10px;font-size:12px;background:#fff;color:var(--red);border-color:#fff;margin-left:8px;}
@@ -6571,6 +6575,7 @@ function renderInvoiceLog(el){
 function renderProductList(el){
   const catNames = [...new Set(DATA.inventory.map(p=>p.category))].sort();
   el.innerHTML = `
+    <div class="pl-linkbar"><button class="btn primary" id="plLinkBtn" title="Scan items with your phone and link each barcode to its product \u2014 nothing is counted">\u{1F4F7} Link Barcodes</button><span>Scan items and match each barcode to its product. Nothing is counted.</span></div>
     <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr;">
       <div><label>Search product name or barcode</label><input id="plSearch" value="${invState.search}"></div>
       <div><label>Category</label><select id="plCatFilter"><option value="ALL">All Categories</option>${catNames.map(c=>`<option value="${c}" ${invState.category===c?"selected":""}>${c}</option>`).join("")}</select></div>
@@ -6592,6 +6597,7 @@ function renderProductList(el){
     </div>
   `;
   document.getElementById('plSearch').oninput = e=>{ invState.search=e.target.value; drawPL(); };
+  document.getElementById('plLinkBtn').onclick = ()=>openScanToCount(invState.category, ()=>drawPL(), "link");
   document.getElementById('plCatFilter').onchange = e=>{ invState.category=e.target.value; drawPL(); };
   document.getElementById('plStatusFilter').onchange = e=>{ invState.statusFilter=e.target.value; drawPL(); };
   document.getElementById('plStatusFilter').value = invState.statusFilter;
@@ -7014,17 +7020,19 @@ function openBarcodeManager(p, onDone){
 /* Inventory Count -> Scan to Count. Scan a barcode, type how many, save; the camera is then ready
    for the next item. Scanning the same product again adds to what you already entered (stock in two
    places). Unknown barcodes can be linked to a product on the spot. */
-function openScanToCount(countCat, onChange){
+/* mode "link": Link Barcodes (Product List) -- scan an item, pick its product, next. Nothing is counted. */
+function openScanToCount(countCat, onChange, mode){
+  const linkMode = mode==="link";
   const esc = v=>String(v??"").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   const scannedThisSession = new Set();
   let lastSaved = null, savedCount = 0;
   const catLabel = countCat && countCat!=="ALL" ? countCat : "";
-  const sc = openScanner({title: catLabel ? `Scan to Count \u00b7 ${esc(catLabel)}` : "Scan to Count", onCode, onClose: ()=>{ if(onChange) onChange(); }});
+  const sc = openScanner({title: linkMode ? "Link Barcodes" : catLabel ? `Scan to Count \u00b7 ${esc(catLabel)}` : "Scan to Count", onCode, onClose: ()=>{ if(onChange) onChange(); }});
   idle();
   function idle(note){
     sc.setPanel(`${note||""}
-      <div class="scan-hint">Scan an item, type how many, then Save. ${catLabel ? `Counting <b>${esc(catLabel)}</b>.` : `<b>Tip:</b> pick a category in Inventory Count first so items from other categories get flagged.`}</div>
-      ${savedCount ? `<div class="scan-hint" style="margin-top:6px;">${savedCount} item${savedCount===1?"":"s"} saved this session.</div>` : ""}`);
+      <div class="scan-hint">${linkMode ? `Scan a product's barcode, then pick which product it is. <b>Nothing is counted</b> \u2014 this only links barcodes.` : `Scan an item, type how many, then Save. ${catLabel ? `Counting <b>${esc(catLabel)}</b>.` : `<b>Tip:</b> pick a category in Inventory Count first so items from other categories get flagged.`}`}</div>
+      ${savedCount ? `<div class="scan-hint" style="margin-top:6px;">${savedCount} ${linkMode ? `barcode${savedCount===1?"":"s"} linked` : `item${savedCount===1?"":"s"} saved`} this session.</div>` : ""}`);
     const u = sc.panel.querySelector('[data-undo]'); if(u) u.onclick = undo;
     if(document.activeElement && sc.panel.contains(document.activeElement)) document.activeElement.blur();
     sc.resume();
@@ -7045,8 +7053,21 @@ function openScanToCount(countCat, onChange){
   }
   function onCode(code){
     const hit = findByUpc(code);
-    if(hit) showProduct(hit.p, hit.u, code);
+    if(hit) (linkMode ? showLinked : showProduct)(hit.p, hit.u, code);
     else showUnknown(code);
+  }
+  // Link mode: a barcode that's already linked -- say where, and offer to change it.
+  function showLinked(p, u, code){
+    const per = upcPer(u), label = upcLabel(u), unit = p.unit || "units";
+    sc.setPanel(`
+      <div class="scan-saved" style="background:var(--gold-bg);color:var(--brass-dark);">Already linked</div>
+      <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)} \u00b7 each scan = <b>${fmtQty(per)} ${esc(unit)}</b>${label?` (${esc(label)})`:""}</div></div>
+      <div class="scan-actions"><button class="btn primary" id="slNext">Next item</button><button class="btn" id="slEdit">Change counts-as</button></div>
+      <div class="scan-small"><a href="#" id="slMove">Wrong product? Link to a different one</a> \u00b7 <a href="#" id="slDel">Remove this barcode</a> \u00b7 barcode ${esc(code)}</div>`);
+    sc.panel.querySelector('#slNext').onclick = ()=>idle();
+    sc.panel.querySelector('#slEdit').onclick = ()=>pickFor(code, p, u);
+    sc.panel.querySelector('#slMove').onclick = e=>{ e.preventDefault(); showUnknown(code, true); };
+    sc.panel.querySelector('#slDel').onclick = e=>{ e.preventDefault(); p.upcs = productUpcs(p).filter(x=>x!==u); persist(); if(onChange) onChange(); idle(`<div class="scan-saved">Removed barcode ${esc(code)} from ${esc(p.name)}</div>`); };
   }
   function showProduct(p, u, code){
     const per = upcPer(u), label = upcLabel(u), unit = p.unit || "units";
@@ -7091,9 +7112,9 @@ function openScanToCount(countCat, onChange){
     draw();
     setTimeout(()=>qty.focus(), 50);
   }
-  function showUnknown(code){
+  function showUnknown(code, relink){
     sc.setPanel(`
-      <div class="scan-prod"><div class="scan-prod-name">New barcode</div><div class="scan-prod-sub">${esc(code)} isn't linked to a product yet. Pick the product it belongs to \u2014 you only do this once.</div></div>
+      <div class="scan-prod"><div class="scan-prod-name">${relink ? "Link to a different product" : "New barcode"}</div><div class="scan-prod-sub">${relink ? `Pick the product barcode ${esc(code)} really belongs to.` : `${esc(code)} isn't linked to a product yet. Pick the product it belongs to \u2014 you only do this once.`}</div></div>
       <input id="scFind" placeholder="Search product name" autocomplete="off">
       <div class="scan-results" id="scRes"></div>
       <div class="scan-small"><a href="#" id="scSkip">Skip this barcode</a></div>`);
@@ -7107,28 +7128,39 @@ function openScanToCount(countCat, onChange){
         : `<div class="scan-hint">No products match.</div>`;
       res.querySelectorAll('[data-uid]').forEach(b=>b.onclick = ()=>pick(DATA.inventory.find(x=>x.uid===b.dataset.uid)));
     };
-    const pick = (p)=>{
-      if(!p) return;
-      const unit = p.unit || "units";
-      sc.setPanel(`
-        <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)} \u00b7 linking barcode ${esc(code)}</div></div>
-        <div class="scan-two">
-          <div><label for="scPer">Each scan counts as</label><div style="display:flex;align-items:center;gap:6px;"><input id="scPer" type="number" inputmode="decimal" min="0.01" step="any" value="1"><span>${esc(unit)}</span></div></div>
-          <div><label for="scLab">Label (optional)</label><input id="scLab" placeholder="e.g. Carton"></div>
-        </div>
-        <div class="scan-hint">Leave it at 1 unless this barcode is a carton, case or multi-pack.</div>
-        <div class="scan-actions"><button class="btn primary" id="scLink">Link &amp; count it</button><button class="btn" id="scBack">Back</button></div>`);
-      sc.panel.querySelector('#scBack').onclick = ()=>showUnknown(code);
-      sc.panel.querySelector('#scLink').onclick = ()=>{
-        const per = parseFloat(sc.panel.querySelector('#scPer').value)||1, label = sc.panel.querySelector('#scLab').value.trim();
-        addUpcToProduct(p, code, per, label); persist();
-        const hit = findByUpc(code);
-        showProduct(p, hit ? hit.u : {code, per, label}, code);
-      };
-    };
+    const pick = (p)=>pickFor(code, p);
     find.oninput = list; list();
     sc.panel.querySelector('#scSkip').onclick = e=>{ e.preventDefault(); idle(); };
     setTimeout(()=>find.focus(), 50);
+  }
+  // Set what one scan of this barcode counts as, then link it (moving it off any other product).
+  function pickFor(code, p, preset){
+    {
+      if(!p) return;
+      const unit = p.unit || "units";
+      const esc2 = esc;
+      sc.setPanel(`
+        <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)} \u00b7 linking barcode ${esc(code)}</div></div>
+        <div class="scan-two">
+          <div><label for="scPer">Each scan counts as</label><div style="display:flex;align-items:center;gap:6px;"><input id="scPer" type="number" inputmode="decimal" min="0.01" step="any" value="${preset ? upcPer(preset) : 1}"><span>${esc(unit)}</span></div></div>
+          <div><label for="scLab">Label (optional)</label><input id="scLab" placeholder="e.g. Carton" value="${esc(preset ? upcLabel(preset) : "")}"></div>
+        </div>
+        <div class="scan-hint">Leave it at 1 unless this barcode is a carton, case or multi-pack.</div>
+        <div class="scan-actions"><button class="btn primary" id="scLink">${linkMode ? (preset ? "Save" : "Link barcode") : "Link &amp; count it"}</button><button class="btn" id="scBack">Back</button></div>`);
+      sc.panel.querySelector('#scBack').onclick = ()=> preset ? showLinked(p, preset, code) : showUnknown(code);
+      const link = ()=>{
+        const per = parseFloat(sc.panel.querySelector('#scPer').value)||1, label = sc.panel.querySelector('#scLab').value.trim();
+        addUpcToProduct(p, code, per, label); persist();
+        const hit = findByUpc(code);
+        if(linkMode){
+          if(!preset) savedCount++;
+          if(onChange) onChange();
+          idle(`<div class="scan-saved">\u2713 ${esc(code)} \u2192 <b>${esc(p.name)}</b>${p.unit?` ${esc(p.unit)}`:""}${per!==1?` \u00b7 counts as ${fmtQty(per)} ${esc(unit)}`:""}</div>`);
+        } else showProduct(p, hit ? hit.u : {code, per, label}, code);
+      };
+      sc.panel.querySelector('#scLink').onclick = link;
+      sc.panel.querySelector('#scPer').onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); link(); } };
+    }
   }
 }
 
@@ -9413,7 +9445,7 @@ const INVPROTOCOL_CONTENT_HTML = `
       <li><b>Enter every invoice received up to count day</b> in <b>Inventory &rarr; Invoices &rarr; Invoice Entry</b>, especially for the categories you&rsquo;re counting. A missing invoice makes Units Sold and shrink wrong.</li>
       <li><b>Put away any delivery that arrives on count day before you count.</b> The site counts invoices dated on the count day as part of that count.</li>
       <li><b>Download a backup</b> in <b>Backup &amp; Restore &rarr; Download Backup</b>.</li>
-      <li><b>Scanning instead of paper?</b> Barcodes are set up in <b>Product List &rarr; Barcodes</b>, or linked the first time you scan an item during a count. A carton barcode can be set to count as 10 packs.</li>
+      <li><b>Scanning instead of paper?</b> Link barcodes ahead of time with <b>Product List &rarr; &#128247; Link Barcodes</b> (scan, pick the product, next &mdash; nothing is counted), or the first time you scan an item during a count. A carton barcode can be set to count as 10 packs.</li>
       <li><b>Print only the sheets you need</b> &mdash; <b>Inventory &rarr; Counts &rarr; Count Sheet (Print)</b>, choose <b>Due this month</b> (or one category), then <b>Print This View</b>. Staple each category together.</li>
     </ol>
   </div>
