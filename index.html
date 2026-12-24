@@ -204,6 +204,7 @@
   .scan-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
   .scan-actions .btn{flex:1;min-width:130px;padding:12px;font-size:15px;}
   .scan-small{font-size:12px;color:var(--text-dim);margin-top:14px;}
+  .scan-left{font-size:13px;color:var(--brass-dark);margin-top:8px;}
   .scan-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 10px;font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums;}
   .scan-skip{padding:8px 14px !important;font-size:14px !important;font-weight:600;}
   .scan-small a{color:var(--text-dim);}
@@ -2150,7 +2151,7 @@ function renderDashboard(main){
   if(csb) csb.onclick = ()=>{ countSheetWhich = "DUE"; currentRoute = "inventory"; invSubTab = "countSheet"; render(); window.scrollTo(0,0); };
   main.querySelectorAll('[data-stock]').forEach(el=>{
     const go = ()=>{
-      invState.statusFilter = el.dataset.stock; invState.category = "ALL"; invState.vendor = "ALL"; invState.search = ""; invState.targetFilter = "ALL";
+      invState.statusFilter = el.dataset.stock; invState.category = "ALL"; invState.vendor = "ALL"; invState.search = ""; invState.targetFilter = "ALL"; invState.barcodeFilter = "ALL";
       currentRoute = "inventory"; invSubTab = "productList"; render(); window.scrollTo(0,0);
     };
     el.onclick = go; el.onkeydown = e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } };
@@ -3170,7 +3171,7 @@ function renderForecastKeyInsights(el){
 
 
 /* ===================== VIEW: INVENTORY (full module) ===================== */
-let invState = {category:"ALL", search:"", statusFilter:"ALL", vendor:"ALL", targetFilter:"ALL"};
+let invState = {category:"ALL", search:"", statusFilter:"ALL", vendor:"ALL", targetFilter:"ALL", barcodeFilter:"ALL"};
 let bulkPriceState = {search:"", category:"ALL", vendor:"ALL", selected:new Set()};
 /* Vendor filter dropdown shared by Product List / Bulk Price Update / Received Log */
 function vendorFilterOptionsHtml(selected){
@@ -6578,7 +6579,7 @@ function renderProductList(el){
   const catNames = [...new Set(DATA.inventory.map(p=>p.category))].sort();
   el.innerHTML = `
     <div class="pl-linkbar"><button class="btn primary" id="plLinkBtn" title="Scan items with your phone and link each barcode to its product \u2014 nothing is counted">\u{1F4F7} Link Barcodes</button><span>Scan items and match each barcode to its product. Nothing is counted.</span></div>
-    <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr;">
+    <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr;">
       <div><label>Search product name or barcode</label><input id="plSearch" value="${invState.search}"></div>
       <div><label>Category</label><select id="plCatFilter"><option value="ALL">All Categories</option>${catNames.map(c=>`<option value="${c}" ${invState.category===c?"selected":""}>${c}</option>`).join("")}</select></div>
       <div><label>Vendor</label><select id="plVendorFilter">${vendorFilterOptionsHtml(invState.vendor||"ALL")}</select></div>
@@ -6589,6 +6590,7 @@ function renderProductList(el){
         <option value="ALL">All</option><option value="below">Below target</option><option value="above">Above target</option><option value="ok">In range</option>
         <option value="markup">Judged by markup</option><option value="margin">Judged by margin</option><option value="none">No condition</option>
       </select></div>
+      <div><label>Barcodes</label><select id="plBarcodeFilter"><option value="ALL">All</option><option value="NONE">No barcode yet</option><option value="HAS">Has a barcode</option></select></div>
     </div>
     <div class="sub" style="margin:0 0 8px;font-size:12px;">The <b>bold</b> percentage is the one each product is judged by in Margin Conditions. <b>Margin %</b> = profit ÷ retail, <b>Markup %</b> = profit ÷ cost (cigarettes &amp; tobacco use cost after buydown). Products without a condition show both, unbolded.</div>
     <div class="card">
@@ -6606,6 +6608,8 @@ function renderProductList(el){
   document.getElementById('plVendorFilter').onchange = e=>{ invState.vendor=e.target.value; drawPL(); };
   document.getElementById('plTargetFilter').value = invState.targetFilter || "ALL";
   document.getElementById('plTargetFilter').onchange = e=>{ invState.targetFilter=e.target.value; drawPL(); };
+  document.getElementById('plBarcodeFilter').value = invState.barcodeFilter || "ALL";
+  document.getElementById('plBarcodeFilter').onchange = e=>{ invState.barcodeFilter=e.target.value; drawPL(); };
   function drawPL(){
     const body = document.getElementById('plBody');
     const search = invState.search.toLowerCase();
@@ -6615,6 +6619,9 @@ function renderProductList(el){
       if(!vendorFilterMatch(p, invState.vendor||"ALL")) return false;
       const st = inventoryStatus(p.par,p.closing);
       if(invState.statusFilter!=="ALL" && st!==invState.statusFilter) return false;
+      const bf = invState.barcodeFilter || "ALL";
+      if(bf==="NONE" && productUpcs(p).length) return false;
+      if(bf==="HAS" && !productUpcs(p).length) return false;
       const tf = invState.targetFilter || "ALL";
       if(tf!=="ALL"){
         const cs = conditionStatus(p);
@@ -7027,7 +7034,7 @@ function openScanToCount(countCat, onChange, mode){
   const linkMode = mode==="link";
   const esc = v=>String(v??"").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   const scannedThisSession = new Set();
-  let lastSaved = null, savedCount = 0;
+  let lastSaved = null, savedCount = 0, lastFind = "", showLinkedToo = false;
   const catLabel = countCat && countCat!=="ALL" ? countCat : "";
   const sc = openScanner({title: linkMode ? "Link Barcodes" : catLabel ? `Scan to Count \u00b7 ${esc(catLabel)}` : "Scan to Count", onCode, onClose: ()=>{ if(onChange) onChange(); }});
   idle();
@@ -7121,23 +7128,40 @@ function openScanToCount(countCat, onChange, mode){
     sc.setPanel(`
       <div class="scan-topbar"><span>Barcode ${esc(code)}</span><button class="btn small scan-skip" id="scSkip">Skip \u2715</button></div>
       <div class="scan-prod"><div class="scan-prod-name">${relink ? "Link to a different product" : "New barcode"}</div><div class="scan-prod-sub">${relink ? `Pick the product barcode ${esc(code)} really belongs to.` : `${esc(code)} isn't linked to a product yet. Pick the product it belongs to \u2014 you only do this once.`}</div></div>
-      <input id="scFind" placeholder="Search product name" autocomplete="off">
+      <input id="scFind" placeholder="Search product name" autocomplete="off" value="${esc(lastFind)}">
+      <div class="scan-left" id="scLeft"></div>
       <div class="scan-results" id="scRes"></div>
+      <div class="scan-small" id="scShowLinked"></div>
 `);
     const find = sc.panel.querySelector('#scFind'), res = sc.panel.querySelector('#scRes');
+    // Products that already have a barcode are hidden, so the list shrinks as you go and what's
+    // left is what still needs scanning. "Show them" brings them back (e.g. to add a carton barcode).
     const list = ()=>{
       const q = find.value.trim().toLowerCase();
-      let items = DATA.inventory.filter(p=>!q || (p.name||"").toLowerCase().includes(q));
+      lastFind = find.value;
+      const matches = DATA.inventory.filter(p=>!q || (p.name||"").toLowerCase().includes(q));
+      const left = matches.filter(p=>!productUpcs(p).length);
+      const linkedN = matches.length - left.length;
+      let items = showLinkedToo ? matches.slice() : left;
       items.sort((a,b)=> ((b.category===catLabel)-(a.category===catLabel)) || ((productUpcs(a).length>0)-(productUpcs(b).length>0)) || (a.name||"").localeCompare(b.name||""));
-      items = items.slice(0, 30);
-      res.innerHTML = items.length ? items.map(p=>`<button class="scan-pick" data-uid="${esc(p.uid)}"><span>${esc(p.name)}</span><small>${esc(p.unit||"no size")} \u00b7 ${esc(p.category)}${productUpcs(p).length?` \u00b7 ${productUpcs(p).length} barcode${productUpcs(p).length===1?"":"s"}`:""}</small></button>`).join("")
-        : `<div class="scan-hint">No products match.</div>`;
+      const total = items.length;
+      items = items.slice(0, 40);
+      sc.panel.querySelector('#scLeft').innerHTML = q
+        ? (left.length ? `<b>${left.length}</b> \u201c${esc(find.value.trim())}\u201d product${left.length===1?"":"s"} still need${left.length===1?"s":""} a barcode${linkedN?` \u00b7 ${linkedN} done`:""}`
+                       : `\u2713 Every \u201c${esc(find.value.trim())}\u201d product has a barcode`)
+        : `${left.length.toLocaleString()} products still need a barcode`;
+      res.innerHTML = items.length ? items.map(p=>`<button class="scan-pick" data-uid="${esc(p.uid)}"><span>${esc(p.name)}</span><small>${esc(p.unit||"no size")} \u00b7 ${esc(p.category)}${productUpcs(p).length?` \u00b7 <b>has ${productUpcs(p).length} barcode${productUpcs(p).length===1?"":"s"}</b>`:""}</small></button>`).join("")
+          + (total>items.length ? `<div class="scan-hint">${total-items.length} more \u2014 type more of the name to narrow it down.</div>` : "")
+        : `<div class="scan-hint">${linkedN && !showLinkedToo ? "Everything that matches already has a barcode." : "No products match."}</div>`;
       res.querySelectorAll('[data-uid]').forEach(b=>b.onclick = ()=>pick(DATA.inventory.find(x=>x.uid===b.dataset.uid)));
+      const sl = sc.panel.querySelector('#scShowLinked');
+      sl.innerHTML = linkedN ? (showLinkedToo ? `<a href="#" data-sl="0">Hide products that already have a barcode</a>` : `${linkedN} product${linkedN===1?"":"s"} with a barcode hidden \u00b7 <a href="#" data-sl="1">Show them</a> (to add a carton or second barcode)`) : "";
+      const t = sl.querySelector('[data-sl]'); if(t) t.onclick = e=>{ e.preventDefault(); showLinkedToo = t.dataset.sl==="1"; list(); };
     };
     const pick = (p)=>pickFor(code, p);
     find.oninput = list; list();
     sc.panel.querySelector('#scSkip').onclick = ()=>idle();
-    setTimeout(()=>find.focus(), 50);
+    setTimeout(()=>{ find.focus(); try { find.setSelectionRange(find.value.length, find.value.length); } catch(e){} }, 50);
   }
   // Set what one scan of this barcode counts as, then link it (moving it off any other product).
   function pickFor(code, p, preset){
