@@ -204,6 +204,8 @@
   .scan-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
   .scan-actions .btn{flex:1;min-width:130px;padding:12px;font-size:15px;}
   .scan-small{font-size:12px;color:var(--text-dim);margin-top:14px;}
+  .scan-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 10px;font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums;}
+  .scan-skip{padding:8px 14px !important;font-size:14px !important;font-weight:600;}
   .scan-small a{color:var(--text-dim);}
   .scan-hint{font-size:13px;color:var(--text-dim);line-height:1.5;}
   .scan-saved{background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;}
@@ -7060,11 +7062,13 @@ function openScanToCount(countCat, onChange, mode){
   function showLinked(p, u, code){
     const per = upcPer(u), label = upcLabel(u), unit = p.unit || "units";
     sc.setPanel(`
+      <div class="scan-topbar"><span>Barcode ${esc(code)}</span><button class="btn small scan-skip" id="scSkip">Skip \u2715</button></div>
       <div class="scan-saved" style="background:var(--gold-bg);color:var(--brass-dark);">Already linked</div>
       <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)} \u00b7 each scan = <b>${fmtQty(per)} ${esc(unit)}</b>${label?` (${esc(label)})`:""}</div></div>
       <div class="scan-actions"><button class="btn primary" id="slNext">Next item</button><button class="btn" id="slEdit">Change counts-as</button></div>
-      <div class="scan-small"><a href="#" id="slMove">Wrong product? Link to a different one</a> \u00b7 <a href="#" id="slDel">Remove this barcode</a> \u00b7 barcode ${esc(code)}</div>`);
+      <div class="scan-small"><a href="#" id="slMove">Wrong product? Link to a different one</a> \u00b7 <a href="#" id="slDel">Remove this barcode</a></div>`);
     sc.panel.querySelector('#slNext').onclick = ()=>idle();
+    sc.panel.querySelector('#scSkip').onclick = ()=>idle();
     sc.panel.querySelector('#slEdit').onclick = ()=>pickFor(code, p, u);
     sc.panel.querySelector('#slMove').onclick = e=>{ e.preventDefault(); showUnknown(code, true); };
     sc.panel.querySelector('#slDel').onclick = e=>{ e.preventDefault(); p.upcs = productUpcs(p).filter(x=>x!==u); persist(); if(onChange) onChange(); idle(`<div class="scan-saved">Removed barcode ${esc(code)} from ${esc(p.name)}</div>`); };
@@ -7077,6 +7081,7 @@ function openScanToCount(countCat, onChange, mode){
     const wrongCat = catLabel && p.category!==catLabel;
     const askWhat = per!==1 ? `How many ${esc(label ? label.toLowerCase()+(/s$/i.test(label)?"":"s") : "of this barcode")}?` : `How many ${esc(unit)}?`;
     sc.setPanel(`
+      <div class="scan-topbar"><span>Barcode ${esc(code)}</span><button class="btn small scan-skip" id="scSkip">Skip \u2715</button></div>
       ${wrongCat ? `<div class="scan-warn">\u26a0 This is <b>${esc(p.category)}</b> \u2014 you're counting <b>${esc(catLabel)}</b>. Save only if you meant to.</div>` : ""}
       <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)}${per!==1?` \u00b7 <b>this barcode = ${fmtQty(per)} ${esc(unit)}${label?` (${esc(label)})`:""}</b>`:""}</div></div>
       <div class="scan-cur">${hasValue ? `Already entered: <b>${fmtQty(cur)} ${esc(unit)}</b>${again?" (this session)":""}` : `Not entered yet`}</div>
@@ -7084,7 +7089,7 @@ function openScanToCount(countCat, onChange, mode){
       <input id="scQty" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
       <div class="scan-preview" id="scPrev"></div>
       <div class="scan-actions" id="scActs"></div>
-      <div class="scan-small"><a href="#" id="scSkip">Skip</a> \u00b7 barcode ${esc(code)}</div>`);
+`);
     const qty = sc.panel.querySelector('#scQty'), prev = sc.panel.querySelector('#scPrev'), acts = sc.panel.querySelector('#scActs');
     const draw = ()=>{
       const n = parseFloat(qty.value);
@@ -7108,16 +7113,17 @@ function openScanToCount(countCat, onChange, mode){
     };
     qty.oninput = draw;
     qty.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); save(hasValue && again ? "add" : "set"); } };
-    sc.panel.querySelector('#scSkip').onclick = e=>{ e.preventDefault(); idle(); };
+    sc.panel.querySelector('#scSkip').onclick = ()=>idle();
     draw();
     setTimeout(()=>qty.focus(), 50);
   }
   function showUnknown(code, relink){
     sc.setPanel(`
+      <div class="scan-topbar"><span>Barcode ${esc(code)}</span><button class="btn small scan-skip" id="scSkip">Skip \u2715</button></div>
       <div class="scan-prod"><div class="scan-prod-name">${relink ? "Link to a different product" : "New barcode"}</div><div class="scan-prod-sub">${relink ? `Pick the product barcode ${esc(code)} really belongs to.` : `${esc(code)} isn't linked to a product yet. Pick the product it belongs to \u2014 you only do this once.`}</div></div>
       <input id="scFind" placeholder="Search product name" autocomplete="off">
       <div class="scan-results" id="scRes"></div>
-      <div class="scan-small"><a href="#" id="scSkip">Skip this barcode</a></div>`);
+`);
     const find = sc.panel.querySelector('#scFind'), res = sc.panel.querySelector('#scRes');
     const list = ()=>{
       const q = find.value.trim().toLowerCase();
@@ -7130,7 +7136,7 @@ function openScanToCount(countCat, onChange, mode){
     };
     const pick = (p)=>pickFor(code, p);
     find.oninput = list; list();
-    sc.panel.querySelector('#scSkip').onclick = e=>{ e.preventDefault(); idle(); };
+    sc.panel.querySelector('#scSkip').onclick = ()=>idle();
     setTimeout(()=>find.focus(), 50);
   }
   // Set what one scan of this barcode counts as, then link it (moving it off any other product).
