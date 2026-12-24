@@ -179,6 +179,43 @@
   .count-none{margin-top:12px;padding:12px 14px;background:var(--row-alt);border-radius:8px;color:var(--text-dim);font-size:13px;}
   .count-next .count-group{padding:8px 0;}
 
+  /* ---------- Barcode scanner ---------- */
+  body.scan-open{overflow:hidden;}
+  .scan-overlay{position:fixed;inset:0;z-index:1500;background:var(--bg);display:flex;flex-direction:column;}
+  .scan-top{display:flex;align-items:center;gap:6px;background:var(--ink);color:#fff;padding:8px 8px 8px 16px;padding-top:max(8px, env(safe-area-inset-top));}
+  .scan-title{flex:1;font-family:var(--serif);font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .scan-icon-btn{width:42px;height:42px;border:none;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;font-size:18px;cursor:pointer;}
+  .scan-icon-btn.on{background:var(--brass);}
+  .scan-video-wrap{position:relative;background:#000;height:min(38vh, 380px);flex-shrink:0;overflow:hidden;}
+  .scan-video-wrap video{width:100%;height:100%;object-fit:cover;display:block;}
+  .scan-guide{position:absolute;left:12%;right:12%;top:30%;bottom:30%;border:2px solid var(--brass-light);border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.28);pointer-events:none;}
+  .scan-status{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#fff;font-size:12.5px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.7);padding:0 10px;}
+  .scan-status.bad{color:#FFD7D2;}
+  .scan-manual{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel);}
+  .scan-manual input{flex:1;}
+  .scan-panel{flex:1;overflow-y:auto;padding:14px 16px 28px;max-width:640px;width:100%;margin:0 auto;box-sizing:border-box;}
+  .scan-panel label{display:block;font-size:12px;font-weight:700;color:var(--text-dim);margin:10px 0 4px;}
+  .scan-panel input{width:100%;box-sizing:border-box;}
+  #scQty{font-size:28px !important;padding:10px 12px;font-weight:600;text-align:center;}
+  .scan-prod-name{font-family:var(--serif);font-size:21px;font-weight:600;line-height:1.25;}
+  .scan-prod-sub{font-size:13px;color:var(--text-dim);margin-top:3px;}
+  .scan-cur{margin-top:10px;font-size:13.5px;}
+  .scan-preview{min-height:18px;font-size:13px;color:var(--brass-dark);font-weight:600;margin-top:6px;}
+  .scan-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .scan-actions .btn{flex:1;min-width:130px;padding:12px;font-size:15px;}
+  .scan-small{font-size:12px;color:var(--text-dim);margin-top:14px;}
+  .scan-small a{color:var(--text-dim);}
+  .scan-hint{font-size:13px;color:var(--text-dim);line-height:1.5;}
+  .scan-saved{background:var(--green-bg);color:var(--green);border-radius:8px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;}
+  .scan-saved a{color:var(--green);margin-left:6px;font-weight:600;}
+  .scan-warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13.5px;margin-bottom:10px;}
+  .scan-results{margin-top:8px;display:flex;flex-direction:column;gap:6px;}
+  .scan-pick{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--text);}
+  .scan-pick:hover{border-color:var(--brass);}
+  .scan-pick small{color:var(--text-dim);font-size:12px;margin-top:2px;}
+  .scan-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  @media(min-width:900px){ .scan-overlay{background:rgba(26,28,32,.5);padding:30px;} .scan-overlay > *{max-width:640px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box;} .scan-top{border-radius:12px 12px 0 0;} .scan-panel{background:var(--bg);border-radius:0 0 12px 12px;flex:0 1 auto;} }
+
   /* ---------- Sync bar ---------- */
   #syncBar{position:fixed;top:0;left:0;right:0;z-index:1002;background:var(--red);color:#fff;padding:7px 16px;font-size:12.5px;font-weight:600;text-align:center;line-height:1.5;}
   #syncBar .btn.small{padding:3px 10px;font-size:12px;background:#fff;color:var(--red);border-color:#fff;margin-left:8px;}
@@ -221,6 +258,10 @@
   .kpi-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px;}
   .kpi-row .kpi:first-child{grid-column:1/-1;}
   .count-group-name{min-width:0;width:100%;}
+  .ic-scan-cell{grid-column:1/-1;order:-1;}
+  .bc-add > div:first-child{grid-column:1/-1;}
+  .ic-scan-cell label{display:none;}
+  .ic-scan-cell .btn{width:100%;padding:14px;font-size:16px;}
   .kpi{padding:12px 13px;}
   .kpi .val{font-size:21px;}
   .card{padding:14px 14px;border-radius:12px;}
@@ -6531,7 +6572,7 @@ function renderProductList(el){
   const catNames = [...new Set(DATA.inventory.map(p=>p.category))].sort();
   el.innerHTML = `
     <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr;">
-      <div><label>Search product name</label><input id="plSearch" value="${invState.search}"></div>
+      <div><label>Search product name or barcode</label><input id="plSearch" value="${invState.search}"></div>
       <div><label>Category</label><select id="plCatFilter"><option value="ALL">All Categories</option>${catNames.map(c=>`<option value="${c}" ${invState.category===c?"selected":""}>${c}</option>`).join("")}</select></div>
       <div><label>Vendor</label><select id="plVendorFilter">${vendorFilterOptionsHtml(invState.vendor||"ALL")}</select></div>
       <div><label>Status</label><select id="plStatusFilter">
@@ -6545,7 +6586,7 @@ function renderProductList(el){
     <div class="sub" style="margin:0 0 8px;font-size:12px;">The <b>bold</b> percentage is the one each product is judged by in Margin Conditions. <b>Margin %</b> = profit ÷ retail, <b>Markup %</b> = profit ÷ cost (cigarettes &amp; tobacco use cost after buydown). Products without a condition show both, unbolded.</div>
     <div class="card">
       <div class="tablewrap"><table>
-        <thead><tr><th>#</th><th>Product</th><th>Category</th><th>Vendor</th><th>Unit</th><th>Par</th><th>Closing</th><th>Cost</th><th>Retail</th><th>Margin $</th><th>Margin %</th><th>Markup %</th><th>Target</th><th>Value</th><th>Status</th></tr></thead>
+        <thead><tr><th>#</th><th>Product</th><th>Category</th><th>Vendor</th><th>Unit</th><th>Par</th><th>Closing</th><th>Cost</th><th>Retail</th><th>Margin $</th><th>Margin %</th><th>Markup %</th><th>Target</th><th>Value</th><th>Status</th><th>Barcodes</th></tr></thead>
         <tbody id="plBody"></tbody>
       </table></div>
     </div>
@@ -6561,7 +6602,7 @@ function renderProductList(el){
     const body = document.getElementById('plBody');
     const search = invState.search.toLowerCase();
     let list = DATA.inventory.filter(p=>{
-      if(search && !p.name.toLowerCase().includes(search)) return false;
+      if(search && !p.name.toLowerCase().includes(search) && !(upcDigits(search).length>=4 && upcDigits(search)===search.trim() && productUpcs(p).some(u=>upcDigits(u.code).includes(upcDigits(search))))) return false;
       if(invState.category!=="ALL" && p.category!==invState.category) return false;
       if(!vendorFilterMatch(p, invState.vendor||"ALL")) return false;
       const st = inventoryStatus(p.par,p.closing);
@@ -6599,10 +6640,12 @@ function renderProductList(el){
         <td>${p.closing}</td><td>${fmtUSD(cost)}</td><td>${fmtUSD(retail)}</td>
         <td style="color:${marginDollar<0?'var(--red)':'inherit'}">${fmtUSD(marginDollar)}</td>
         ${pctCell(retail ? marginPct : null, "margin")}${pctCell(markupPct, "markup")}${targetCell}
-        <td>${fmtUSD(p.closing_value)}</td><td>${pill}</td>`;
+        <td>${fmtUSD(p.closing_value)}</td><td>${pill}</td>
+        <td><button class="btn small pl-bc" data-uid="${p.uid}" title="Barcodes for this product">${productUpcs(p).length ? `▦ ${productUpcs(p).length}` : "+ Add"}</button></td>`;
       body.appendChild(tr);
     });
     body.querySelectorAll('.pl-vendor').forEach(a=>a.onclick = e=>{ e.preventDefault(); const v = findVendor(a.dataset.vendor); if(v) openVendor(v.uid); });
+    body.querySelectorAll('.pl-bc').forEach(b=>b.onclick = ()=>{ const p = DATA.inventory.find(x=>x.uid===b.dataset.uid); if(p) openBarcodeManager(p, drawPL); });
   }
   drawPL();
 }
@@ -6731,14 +6774,373 @@ function renderBulkPriceUpdate(el){
 }
 
 /* ---------- Inventory Count (opening/received/closing/sold) ---------- */
+/* ===================== Barcodes (UPCs) =====================
+   Each product can have several barcodes: p.upcs = [{code:"012345678905", per:1, label:""}, ...]
+   "per" is how many of the product's counting unit one scan stands for (a carton barcode on a
+   product counted in packs = 10). Set up in Product List -> Barcodes, or by scanning an unknown
+   code while counting. */
+function upcDigits(c){ return String(c==null?"":c).replace(/\D/g,""); }
+// UPC-E (8 digits, starts with 0 or 1) -> the full 12-digit UPC-A it stands for.
+function upcEtoA(c){
+  if(!/^[01]\d{7}$/.test(c)) return null;
+  const ns=c[0], d=c.slice(1,7), chk=c[7], last=d[5];
+  let body;
+  if(last<="2") body = d[0]+d[1]+last+"0000"+d[2]+d[3]+d[4];
+  else if(last==="3") body = d[0]+d[1]+d[2]+"00000"+d[3]+d[4];
+  else if(last==="4") body = d[0]+d[1]+d[2]+d[3]+"00000"+d[4];
+  else body = d[0]+d[1]+d[2]+d[3]+d[4]+"0000"+last;
+  return ns+body+chk;
+}
+// Every key a code can be looked up by: leading zeros don't matter (UPC-A vs EAN-13), and
+// short UPC-E codes match their long UPC-A form.
+function upcKeys(code){
+  const d = upcDigits(code); if(!d) return [];
+  const keys = new Set([d.replace(/^0+/,"") || "0"]);
+  const a = d.length===8 ? upcEtoA(d) : null; if(a) keys.add(a.replace(/^0+/,""));
+  return [...keys];
+}
+function productUpcs(p){ return Array.isArray(p.upcs) ? p.upcs : []; }
+function upcIndex(){
+  const m = new Map();
+  DATA.inventory.forEach(p=>productUpcs(p).forEach(u=>upcKeys(u.code).forEach(k=>{ if(!m.has(k)) m.set(k, {p, u}); })));
+  return m;
+}
+function findByUpc(code){ const idx = upcIndex(); for(const k of upcKeys(code)){ const hit = idx.get(k); if(hit) return hit; } return null; }
+function upcPer(u){ const n = parseFloat(u && u.per); return n>0 ? n : 1; }
+function upcLabel(u){ return (u && (u.label||"").trim()) || ""; }
+function fmtQty(n){ return (Math.round(n*100)/100).toLocaleString(); }
+function addUpcToProduct(p, code, per, label){
+  const d = upcDigits(code); if(!d) return false;
+  const other = findByUpc(d);
+  if(other && other.p!==p) other.p.upcs = productUpcs(other.p).filter(u=>u!==other.u); // a barcode belongs to one product
+  if(other && other.p===p){ other.u.per = per>0?per:1; other.u.label = label||""; return true; }
+  if(!Array.isArray(p.upcs)) p.upcs = [];
+  p.upcs.push({code:d, per: per>0?per:1, label: label||""});
+  return true;
+}
+function setCountedClosing(p, value){
+  p.closing = value;
+  p.sold = productTotalAvailable(p) - num(p.closing);
+  p.closing_value = fifoValue(p, p.closing);
+  p.sales_value = +(num(p.closing)*num(p.retail)).toFixed(2);
+  p.status = inventoryStatus(p.par, p.closing);
+}
+
+/* Short confirmation beep + buzz when a barcode reads. */
+function scanBeep(){
+  try { if(navigator.vibrate) navigator.vibrate(60); } catch(e){}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    scanBeep.ctx = scanBeep.ctx || new AC();
+    const ctx = scanBeep.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 1800; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.08);
+  } catch(e){}
+}
+
+/* Camera scanner overlay. Uses the phone's built-in barcode reader when the browser has one (Chrome
+   on Android); otherwise loads the ZXing reader kept in this repo (iPhone, most desktops).
+   A Bluetooth/USB scanner also works: it types the code into the box and presses Enter.
+   opts: {title, onCode(code, api), onClose(), keepOpen} -> returns api {setPanel(html), panel, resume(), close(), status(msg)} */
+let zxingLoading = null;
+function loadZxing(){
+  if(window.ZXingBrowser) return Promise.resolve(window.ZXingBrowser);
+  if(zxingLoading) return zxingLoading;
+  zxingLoading = new Promise((res, rej)=>{
+    const s = document.createElement('script'); s.src = "zxing-browser.min.js";
+    s.onload = ()=> window.ZXingBrowser ? res(window.ZXingBrowser) : rej(new Error("reader didn't load"));
+    s.onerror = ()=>{ zxingLoading = null; rej(new Error("reader didn't load")); };
+    document.head.appendChild(s);
+  });
+  return zxingLoading;
+}
+function openScanner(opts){
+  const ov = document.createElement('div');
+  ov.className = "scan-overlay";
+  ov.innerHTML = `
+    <div class="scan-top">
+      <div class="scan-title">${opts.title||"Scan"}</div>
+      <button class="scan-icon-btn" id="scTorch" hidden title="Flashlight">\u{1F526}</button>
+      <button class="scan-icon-btn" id="scClose" title="Close">\u2715</button>
+    </div>
+    <div class="scan-video-wrap"><video id="scVideo" playsinline muted autoplay></video><div class="scan-guide"></div><div class="scan-status" id="scStatus">Starting camera\u2026</div></div>
+    <div class="scan-manual"><input id="scManual" inputmode="numeric" autocomplete="off" placeholder="Or type / Bluetooth-scan a barcode, then Enter"><button class="btn small" id="scManualGo">Go</button></div>
+    <div class="scan-panel" id="scPanel"></div>`;
+  document.body.appendChild(ov);
+  document.body.classList.add('scan-open');
+  const video = ov.querySelector('#scVideo'), statusEl = ov.querySelector('#scStatus'), panel = ov.querySelector('#scPanel');
+  let stream = null, closed = false, paused = false, lastCode = "", lastAt = 0, zxControls = null, timer = null, track = null;
+  const status = (msg, bad)=>{ statusEl.textContent = msg; statusEl.classList.toggle('bad', !!bad); };
+  const api = {
+    panel,
+    setPanel(html){ panel.innerHTML = html; return panel; },
+    status,
+    pause(){ paused = true; },
+    resume(){ paused = false; lastAt = Date.now(); if(stream) status("Point at a barcode"); },
+    close(){
+      if(closed) return; closed = true;
+      if(timer) clearTimeout(timer);
+      try { if(zxControls) zxControls.stop(); } catch(e){}
+      try { if(stream) stream.getTracks().forEach(t=>t.stop()); } catch(e){}
+      ov.remove(); document.body.classList.remove('scan-open');
+      if(opts.onClose) opts.onClose();
+    }
+  };
+  const handle = (raw)=>{
+    const code = upcDigits(raw);
+    if(!code || closed || paused) return;
+    const now = Date.now();
+    if(code===lastCode && now-lastAt < 2500) return; // the same barcode still in view
+    lastCode = code; lastAt = now;
+    scanBeep();
+    paused = !opts.keepOpen;
+    opts.onCode(code, api);
+  };
+  ov.querySelector('#scClose').onclick = ()=>api.close();
+  const manual = ov.querySelector('#scManual');
+  const goManual = ()=>{ const v = manual.value; manual.value = ""; if(upcDigits(v)){ lastCode = ""; paused = false; handle(v); } };
+  ov.querySelector('#scManualGo').onclick = goManual;
+  manual.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); goManual(); } };
+  ov.addEventListener('keydown', e=>{ if(e.key==="Escape") api.close(); });
+
+  (async ()=>{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      status("This browser can't use the camera here \u2014 type the barcode below instead.", true); return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1280}, height:{ideal:720}}});
+    } catch(e){
+      status(e && e.name==="NotAllowedError" ? "Camera blocked \u2014 allow camera access for this site in your browser settings, or type the barcode below." : "Couldn't start the camera \u2014 type the barcode below instead.", true);
+      return;
+    }
+    if(closed){ stream.getTracks().forEach(t=>t.stop()); return; }
+    video.srcObject = stream;
+    try { await video.play(); } catch(e){}
+    track = stream.getVideoTracks()[0];
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if(caps.torch){ const tb = ov.querySelector('#scTorch'); let on = false; tb.hidden = false;
+        tb.onclick = async ()=>{ on = !on; try { await track.applyConstraints({advanced:[{torch:on}]}); tb.classList.toggle('on', on); } catch(e){} }; }
+    } catch(e){}
+    const formats = ["upc_a","upc_e","ean_13","ean_8","code_128","code_39","itf"];
+    let detector = null;
+    try {
+      if('BarcodeDetector' in window){
+        const sup = await window.BarcodeDetector.getSupportedFormats();
+        const use = formats.filter(f=>sup.includes(f));
+        if(use.includes("upc_a") || use.includes("ean_13")) detector = new window.BarcodeDetector({formats:use});
+      }
+    } catch(e){ detector = null; }
+    if(detector){
+      status("Point at a barcode");
+      const tick = async ()=>{
+        if(closed) return;
+        if(!paused && video.readyState>=2){
+          try { const found = await detector.detect(video); if(found && found.length) handle(found[0].rawValue); } catch(e){}
+        }
+        timer = setTimeout(tick, 120);
+      };
+      tick();
+    } else {
+      status("Loading barcode reader\u2026");
+      try {
+        const Z = await loadZxing();
+        if(closed) return;
+        const reader = new Z.BrowserMultiFormatOneDReader(undefined, {delayBetweenScanAttempts:100, delayBetweenScanSuccess:300});
+        zxControls = await reader.decodeFromStream(stream, video, (result)=>{ if(result) handle(result.getText()); });
+        status("Point at a barcode");
+      } catch(e){
+        status("The barcode reader didn't load \u2014 type the barcode below instead.", true);
+      }
+    }
+  })();
+  setTimeout(()=>{ if(!stream && !closed && matchMedia('(pointer:fine)').matches) manual.focus(); }, 600);
+  return api;
+}
+
+/* Product List -> Barcodes: add, change or remove a product's barcodes and what each one counts as. */
+function openBarcodeManager(p, onDone){
+  const backdrop = document.createElement('div');
+  backdrop.className = "modal-backdrop";
+  const esc = v=>String(v??"").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const unit = p.unit || "unit";
+  const close = ()=>{ backdrop.remove(); if(onDone) onDone(); };
+  function draw(msg){
+    const list = productUpcs(p);
+    backdrop.innerHTML = `
+      <div class="modal-card" style="max-width:560px;">
+        <h2>Barcodes</h2>
+        <div class="sub" style="margin-bottom:12px;"><b>${esc(p.name)}</b>${p.unit?` \u00b7 ${esc(p.unit)}`:""} \u00b7 ${esc(p.category)} \u2014 counted in <b>${esc(unit)}</b></div>
+        ${list.length ? `<div class="tablewrap" style="margin-bottom:12px;"><table><thead><tr><th>Barcode</th><th>Each scan counts as</th><th>Label</th><th></th></tr></thead><tbody>
+          ${list.map((u,i)=>`<tr><td style="font-variant-numeric:tabular-nums;">${esc(u.code)}</td>
+            <td style="white-space:nowrap;"><input class="editable-cell" type="number" min="0.01" step="any" value="${upcPer(u)}" data-bc-per="${i}" style="width:70px;"> ${esc(unit)}</td>
+            <td><input class="editable-cell" value="${esc(u.label||"")}" data-bc-label="${i}" placeholder="e.g. Carton" style="width:110px;"></td>
+            <td><button class="btn small" data-bc-del="${i}" title="Remove">\u2715</button></td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="count-none" style="margin:0 0 12px;">No barcodes yet.</div>`}
+        <div class="subblock-title" style="margin-bottom:6px;">Add a barcode</div>
+        <div class="form-grid bc-add" style="grid-template-columns:2fr 1fr 1fr;align-items:end;">
+          <div><label>Barcode</label><div style="display:flex;gap:6px;"><input id="bcCode" inputmode="numeric" autocomplete="off" placeholder="Type or scan"><button class="btn small" id="bcScan" title="Scan with camera">\u{1F4F7}</button></div></div>
+          <div><label>Each scan = how many ${esc(unit)}?</label><input id="bcPer" type="number" min="0.01" step="any" value="1"></div>
+          <div><label>Label (optional)</label><input id="bcLabel" placeholder="e.g. Carton"></div>
+        </div>
+        <div id="bcMsg" style="font-size:12.5px;min-height:18px;margin-top:6px;color:var(--text-dim);">${msg||"A pack and a carton have different barcodes \u2014 add both, and set the carton to count as 10."}</div>
+        <div class="modal-actions"><button class="btn small" id="bcDone">Done</button><button class="btn small primary" id="bcAdd">Add Barcode</button></div>
+      </div>`;
+    backdrop.querySelectorAll('[data-bc-per]').forEach(inp=>inp.onchange = ()=>{ const u = list[+inp.dataset.bcPer]; const v = parseFloat(inp.value); u.per = v>0 ? v : 1; persist(); });
+    backdrop.querySelectorAll('[data-bc-label]').forEach(inp=>inp.onchange = ()=>{ list[+inp.dataset.bcLabel].label = inp.value.trim(); persist(); });
+    backdrop.querySelectorAll('[data-bc-del]').forEach(b=>b.onclick = ()=>{ const u = list[+b.dataset.bcDel]; if(!confirm(`Remove barcode ${u.code}?`)) return; p.upcs = list.filter(x=>x!==u); persist(); draw("Barcode removed"); });
+    const codeIn = backdrop.querySelector('#bcCode');
+    const add = ()=>{
+      const code = upcDigits(codeIn.value);
+      if(code.length<6){ backdrop.querySelector('#bcMsg').innerHTML = `<span style="color:var(--red);">Enter the full barcode number</span>`; return; }
+      const per = parseFloat(backdrop.querySelector('#bcPer').value)||1, label = backdrop.querySelector('#bcLabel').value.trim();
+      const other = findByUpc(code);
+      if(other && other.p!==p && !confirm(`${code} is already linked to ${other.p.name}${other.p.unit?" ("+other.p.unit+")":""}. Move it to this product?`)) return;
+      addUpcToProduct(p, code, per, label); persist(); draw(`Added ${code}${per!==1?` \u2014 counts as ${fmtQty(per)} ${esc(unit)}`:""}`);
+      setTimeout(()=>{ const c = backdrop.querySelector('#bcCode'); if(c) c.focus(); }, 30);
+    };
+    codeIn.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } };
+    backdrop.querySelector('#bcAdd').onclick = add;
+    backdrop.querySelector('#bcDone').onclick = close;
+    backdrop.querySelector('#bcScan').onclick = ()=>{
+      openScanner({title:`Scan a barcode for ${esc(p.name)}`, onCode:(code, sc)=>{ sc.close(); const c = backdrop.querySelector('#bcCode'); c.value = code; backdrop.querySelector('#bcPer').focus(); }});
+    };
+  }
+  backdrop.onclick = e=>{ if(e.target===backdrop) close(); };
+  document.body.appendChild(backdrop);
+  draw();
+}
+
+/* Inventory Count -> Scan to Count. Scan a barcode, type how many, save; the camera is then ready
+   for the next item. Scanning the same product again adds to what you already entered (stock in two
+   places). Unknown barcodes can be linked to a product on the spot. */
+function openScanToCount(countCat, onChange){
+  const esc = v=>String(v??"").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const scannedThisSession = new Set();
+  let lastSaved = null, savedCount = 0;
+  const catLabel = countCat && countCat!=="ALL" ? countCat : "";
+  const sc = openScanner({title: catLabel ? `Scan to Count \u00b7 ${esc(catLabel)}` : "Scan to Count", onCode, onClose: ()=>{ if(onChange) onChange(); }});
+  idle();
+  function idle(note){
+    sc.setPanel(`${note||""}
+      <div class="scan-hint">Scan an item, type how many, then Save. ${catLabel ? `Counting <b>${esc(catLabel)}</b>.` : `<b>Tip:</b> pick a category in Inventory Count first so items from other categories get flagged.`}</div>
+      ${savedCount ? `<div class="scan-hint" style="margin-top:6px;">${savedCount} item${savedCount===1?"":"s"} saved this session.</div>` : ""}`);
+    const u = sc.panel.querySelector('[data-undo]'); if(u) u.onclick = undo;
+    if(document.activeElement && sc.panel.contains(document.activeElement)) document.activeElement.blur();
+    sc.resume();
+  }
+  function savedNote(){
+    if(!lastSaved) return "";
+    const p = lastSaved.p;
+    return `<div class="scan-saved">\u2713 <b>${esc(p.name)}</b>${p.unit?` ${esc(p.unit)}`:""}: ${fmtQty(num(p.closing))} saved <a href="#" data-undo>Undo</a></div>`;
+  }
+  function undo(e){
+    if(e) e.preventDefault();
+    if(!lastSaved) return;
+    setCountedClosing(lastSaved.p, lastSaved.prev);
+    if(!lastSaved.wasScanned) scannedThisSession.delete(lastSaved.p.uid);
+    persist(); if(onChange) onChange();
+    const name = lastSaved.p.name; lastSaved = null; savedCount = Math.max(0, savedCount-1);
+    idle(`<div class="scan-saved">\u21b6 Undid ${esc(name)}</div>`);
+  }
+  function onCode(code){
+    const hit = findByUpc(code);
+    if(hit) showProduct(hit.p, hit.u, code);
+    else showUnknown(code);
+  }
+  function showProduct(p, u, code){
+    const per = upcPer(u), label = upcLabel(u), unit = p.unit || "units";
+    const hasValue = p.closing!=="" && p.closing!=null;
+    const cur = num(p.closing);
+    const again = scannedThisSession.has(p.uid);
+    const wrongCat = catLabel && p.category!==catLabel;
+    const askWhat = per!==1 ? `How many ${esc(label ? label.toLowerCase()+(/s$/i.test(label)?"":"s") : "of this barcode")}?` : `How many ${esc(unit)}?`;
+    sc.setPanel(`
+      ${wrongCat ? `<div class="scan-warn">\u26a0 This is <b>${esc(p.category)}</b> \u2014 you're counting <b>${esc(catLabel)}</b>. Save only if you meant to.</div>` : ""}
+      <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)}${per!==1?` \u00b7 <b>this barcode = ${fmtQty(per)} ${esc(unit)}${label?` (${esc(label)})`:""}</b>`:""}</div></div>
+      <div class="scan-cur">${hasValue ? `Already entered: <b>${fmtQty(cur)} ${esc(unit)}</b>${again?" (this session)":""}` : `Not entered yet`}</div>
+      <label for="scQty">${askWhat}</label>
+      <input id="scQty" type="number" inputmode="decimal" min="0" step="any" autocomplete="off">
+      <div class="scan-preview" id="scPrev"></div>
+      <div class="scan-actions" id="scActs"></div>
+      <div class="scan-small"><a href="#" id="scSkip">Skip</a> \u00b7 barcode ${esc(code)}</div>`);
+    const qty = sc.panel.querySelector('#scQty'), prev = sc.panel.querySelector('#scPrev'), acts = sc.panel.querySelector('#scActs');
+    const draw = ()=>{
+      const n = parseFloat(qty.value);
+      const units = isNaN(n) ? null : +(n*per).toFixed(4);
+      prev.textContent = units===null ? "" : (per!==1 ? `= ${fmtQty(units)} ${unit}` : "");
+      const addBtn = `<button class="btn ${again?"primary":""}" data-act="add" ${units===null?"disabled":""}>Add \u2192 ${units===null?"":fmtQty(cur+units)}</button>`;
+      const repBtn = `<button class="btn ${again?"":"primary"}" data-act="set" ${units===null?"disabled":""}>${hasValue?"Replace":"Save"} \u2192 ${units===null?"":fmtQty(units)}</button>`;
+      acts.innerHTML = hasValue ? (again ? addBtn+repBtn : repBtn+addBtn) : repBtn;
+      acts.querySelectorAll('[data-act]').forEach(b=>b.onclick = ()=>save(b.dataset.act));
+    };
+    const save = (how)=>{
+      const n = parseFloat(qty.value); if(isNaN(n) || n<0) { qty.focus(); return; }
+      const units = n*per;
+      const prevVal = p.closing;
+      const next = +((how==="add" ? cur : 0) + units).toFixed(4);
+      lastSaved = {p, prev: prevVal, wasScanned: scannedThisSession.has(p.uid)};
+      setCountedClosing(p, next);
+      scannedThisSession.add(p.uid); savedCount++;
+      persist(); if(onChange) onChange();
+      idle(savedNote());
+    };
+    qty.oninput = draw;
+    qty.onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); save(hasValue && again ? "add" : "set"); } };
+    sc.panel.querySelector('#scSkip').onclick = e=>{ e.preventDefault(); idle(); };
+    draw();
+    setTimeout(()=>qty.focus(), 50);
+  }
+  function showUnknown(code){
+    sc.setPanel(`
+      <div class="scan-prod"><div class="scan-prod-name">New barcode</div><div class="scan-prod-sub">${esc(code)} isn't linked to a product yet. Pick the product it belongs to \u2014 you only do this once.</div></div>
+      <input id="scFind" placeholder="Search product name" autocomplete="off">
+      <div class="scan-results" id="scRes"></div>
+      <div class="scan-small"><a href="#" id="scSkip">Skip this barcode</a></div>`);
+    const find = sc.panel.querySelector('#scFind'), res = sc.panel.querySelector('#scRes');
+    const list = ()=>{
+      const q = find.value.trim().toLowerCase();
+      let items = DATA.inventory.filter(p=>!q || (p.name||"").toLowerCase().includes(q));
+      items.sort((a,b)=> ((b.category===catLabel)-(a.category===catLabel)) || ((productUpcs(a).length>0)-(productUpcs(b).length>0)) || (a.name||"").localeCompare(b.name||""));
+      items = items.slice(0, 30);
+      res.innerHTML = items.length ? items.map(p=>`<button class="scan-pick" data-uid="${esc(p.uid)}"><span>${esc(p.name)}</span><small>${esc(p.unit||"no size")} \u00b7 ${esc(p.category)}${productUpcs(p).length?` \u00b7 ${productUpcs(p).length} barcode${productUpcs(p).length===1?"":"s"}`:""}</small></button>`).join("")
+        : `<div class="scan-hint">No products match.</div>`;
+      res.querySelectorAll('[data-uid]').forEach(b=>b.onclick = ()=>pick(DATA.inventory.find(x=>x.uid===b.dataset.uid)));
+    };
+    const pick = (p)=>{
+      if(!p) return;
+      const unit = p.unit || "units";
+      sc.setPanel(`
+        <div class="scan-prod"><div class="scan-prod-name">${esc(p.name)}</div><div class="scan-prod-sub">${esc(p.unit||"no size")} \u00b7 ${esc(p.category)} \u00b7 linking barcode ${esc(code)}</div></div>
+        <div class="scan-two">
+          <div><label for="scPer">Each scan counts as</label><div style="display:flex;align-items:center;gap:6px;"><input id="scPer" type="number" inputmode="decimal" min="0.01" step="any" value="1"><span>${esc(unit)}</span></div></div>
+          <div><label for="scLab">Label (optional)</label><input id="scLab" placeholder="e.g. Carton"></div>
+        </div>
+        <div class="scan-hint">Leave it at 1 unless this barcode is a carton, case or multi-pack.</div>
+        <div class="scan-actions"><button class="btn primary" id="scLink">Link &amp; count it</button><button class="btn" id="scBack">Back</button></div>`);
+      sc.panel.querySelector('#scBack').onclick = ()=>showUnknown(code);
+      sc.panel.querySelector('#scLink').onclick = ()=>{
+        const per = parseFloat(sc.panel.querySelector('#scPer').value)||1, label = sc.panel.querySelector('#scLab').value.trim();
+        addUpcToProduct(p, code, per, label); persist();
+        const hit = findByUpc(code);
+        showProduct(p, hit ? hit.u : {code, per, label}, code);
+      };
+    };
+    find.oninput = list; list();
+    sc.panel.querySelector('#scSkip').onclick = e=>{ e.preventDefault(); idle(); };
+    setTimeout(()=>find.focus(), 50);
+  }
+}
+
 function renderInventoryCount(el){
   const catNames = [...new Set(DATA.inventory.map(p=>p.category))].sort();
   el.innerHTML = `
     <div class="note">Enter Opening Count and Closing Count. Received pulls live from Invoice Entry. Units Sold = Opening + Received \u2212 Closing. Value assumes the oldest stock sold first, so what\u2019s on the shelf is priced at your most recent invoice costs \u2014 click a value to see which deliveries it came from. Press Enter in a Closing field to jump to the next product.</div>
-    <div class="form-grid" style="grid-template-columns:2fr 1fr auto auto;">
-      <div><label>Search product</label><input id="icSearch"></div>
+    <div class="form-grid" style="grid-template-columns:2fr 1fr auto auto auto;">
+      <div><label>Search product or barcode</label><input id="icSearch"></div>
       <div><label>Category</label><select id="icCat"><option value="ALL">All Categories</option>${catNames.map(c=>`<option value="${c}">${c}</option>`).join("")}</select></div>
       <div><label>&nbsp;</label><button class="btn danger" id="icClearClosingBtn" title="Blank out the Closing field for every product shown \u2014 use this before starting a fresh count">\u2716 Clear Closing (all shown)</button></div>
+      <div class="ic-scan-cell"><label>&nbsp;</label><button class="btn primary" id="icScanBtn" title="Use your phone's camera (or a Bluetooth scanner) to count by barcode">\u{1F4F7} Scan to Count</button></div>
       <div><label>&nbsp;</label><button class="btn" id="icRollAllBtn" title="Copy every Closing Count shown below into Opening \u2014 use this to start a new count period">\u21bb Roll Closing \u2192 Opening (all shown)</button></div>
     </div>
     <div id="icCatCountBar"></div>
@@ -6753,6 +7155,7 @@ function renderInventoryCount(el){
   { const sel = document.getElementById('icCat'); if(sel && [...sel.options].some(o=>o.value===icCat)) sel.value = icCat; else icCat = "ALL"; }
   document.getElementById('icSearch').oninput = e=>{ icSearch=e.target.value.toLowerCase(); draw(); };
   document.getElementById('icCat').onchange = e=>{ icCat=e.target.value; drawCatCountBar(); draw(); };
+  document.getElementById('icScanBtn').onclick = ()=>openScanToCount(icCat, ()=>draw());
   function drawCatCountBar(){
     const bar = document.getElementById('icCatCountBar');
     if(!bar) return;
@@ -6823,7 +7226,7 @@ function renderInventoryCount(el){
   };
   function currentList(){
     return DATA.inventory.filter(p=>{
-      if(icSearch && !p.name.toLowerCase().includes(icSearch)) return false;
+      if(icSearch && !p.name.toLowerCase().includes(icSearch) && !(upcDigits(icSearch).length>=4 && upcDigits(icSearch)===icSearch.trim() && productUpcs(p).some(u=>upcDigits(u.code).includes(upcDigits(icSearch))))) return false;
       if(icCat!=="ALL" && p.category!==icCat) return false;
       return true;
     });
@@ -9010,6 +9413,7 @@ const INVPROTOCOL_CONTENT_HTML = `
       <li><b>Enter every invoice received up to count day</b> in <b>Inventory &rarr; Invoices &rarr; Invoice Entry</b>, especially for the categories you&rsquo;re counting. A missing invoice makes Units Sold and shrink wrong.</li>
       <li><b>Put away any delivery that arrives on count day before you count.</b> The site counts invoices dated on the count day as part of that count.</li>
       <li><b>Download a backup</b> in <b>Backup &amp; Restore &rarr; Download Backup</b>.</li>
+      <li><b>Scanning instead of paper?</b> Barcodes are set up in <b>Product List &rarr; Barcodes</b>, or linked the first time you scan an item during a count. A carton barcode can be set to count as 10 packs.</li>
       <li><b>Print only the sheets you need</b> &mdash; <b>Inventory &rarr; Counts &rarr; Count Sheet (Print)</b>, choose <b>Due this month</b> (or one category), then <b>Print This View</b>. Staple each category together.</li>
     </ol>
   </div>
@@ -9035,6 +9439,7 @@ const INVPROTOCOL_CONTENT_HTML = `
       <li>Go to <b>Inventory &rarr; Counts &rarr; Inventory Count</b> and <b>pick the one category you counted</b> from the Category dropdown (or tap it on the Dashboard card). <b>Never enter counts with All Categories selected.</b></li>
       <li>With <b>only that category showing</b> and the search box empty, click <b>Clear Closing (all shown)</b> so no old numbers carry over.</li>
       <li><b>Enter the counts</b> &mdash; click the first Closing box, type the count, and press Enter to jump to the next product. The order matches the printed sheet.</li>
+      <li><b>Or scan as you count</b> &mdash; tap <b>&#128247; Scan to Count</b>, scan an item, type how many, and tap Save. Scanning the same item again (shelf and backroom) lets you <b>Add</b> to it. A new barcode asks which product it is once. Items from another category are flagged.</li>
       <li><b>Sanity-check Units Sold</b> as you go (Units Sold = Opening + Received &minus; Closing):
         <ul>
           <li><b>Negative</b> &rarr; usually a missing invoice or a miscount. Recheck the shelf or the invoice.</li>
